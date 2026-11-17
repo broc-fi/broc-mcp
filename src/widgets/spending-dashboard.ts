@@ -1,4 +1,5 @@
 import { DUAL_BRIDGE_SCRIPT, SHARED_WIDGET_CSS } from './bridge.js';
+import { CLARA_AVATAR_DATA_URI } from '../assets/avatars.js';
 
 export const SPENDING_DASHBOARD_URI = 'ui://broc/spending-dashboard.html';
 
@@ -167,7 +168,7 @@ ${seedScript}
 
     document.getElementById('app').innerHTML =
       '<div class="broc-header">' +
-        '<div class="broc-brand"><span class="broc-avatar">C</span><div>' +
+        '<div class="broc-brand"><img class="broc-avatar" src="${CLARA_AVATAR_DATA_URI}" alt="Clara" /><div>' +
           '<div class="broc-title">Clara · ' + esc(r.bankLabel || r.fileName) + (r.isSample ? ' (Sample)' : '') + '</div>' +
           '<div class="broc-sub">' + esc(r.periodLabel) + ' · ' + esc(r.txCount) + ' net expenses analysed</div>' +
         '</div></div>' +

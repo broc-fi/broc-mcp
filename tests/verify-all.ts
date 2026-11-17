@@ -151,6 +151,17 @@ async function runVerification() {
     assert.equal(skillResp.status, 200);
     const skillText = await skillResp.text();
     assert.ok(skillText.includes('Clara') && skillText.includes('Clive') && skillText.includes('clara_audit.py'));
+    assert.ok(skillText.includes('/assets/avatars/clara.png') && skillText.includes('/assets/avatars/clive.png'));
+
+    const claraPngResp = await fetch(`${baseUrl}/assets/avatars/clara.png`);
+    assert.equal(claraPngResp.status, 200);
+    assert.equal(claraPngResp.headers.get('content-type'), 'image/png');
+    const clivePngResp = await fetch(`${baseUrl}/assets/avatars/clive.png`);
+    assert.equal(clivePngResp.status, 200);
+    assert.equal(clivePngResp.headers.get('content-type'), 'image/png');
+
+    const widgetHtml = await fetch(`${baseUrl}/widgets/spending-dashboard`).then(r => r.text());
+    assert.ok(widgetHtml.includes('data:image/jpeg;base64,'), 'Widget must embed official Clara thumbnail');
 
     const launchResp = await fetch(`${baseUrl}/launch`);
     assert.equal(launchResp.status, 200);

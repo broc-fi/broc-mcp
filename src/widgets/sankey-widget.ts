@@ -1,4 +1,5 @@
 import { DUAL_BRIDGE_SCRIPT, SHARED_WIDGET_CSS } from './bridge.js';
+import { CLARA_AVATAR_DATA_URI } from '../assets/avatars.js';
 
 export const SANKEY_WIDGET_URI = 'ui://broc/sankey-cashflow.html';
 
@@ -120,7 +121,7 @@ ${seedScript}
 
     document.getElementById('app').innerHTML =
       '<div class="broc-header">' +
-        '<div class="broc-brand"><span class="broc-avatar">C</span><div>' +
+        '<div class="broc-brand"><img class="broc-avatar" src="${CLARA_AVATAR_DATA_URI}" alt="Clara" /><div>' +
           '<div class="broc-title">' + esc(s.title) + '</div>' +
           '<div class="broc-sub">' + esc(s.periodLabel) + ' · Normalized Monthly Cash Flow</div>' +
         '</div></div>' +

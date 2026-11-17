@@ -164,16 +164,16 @@ export const SHARED_WIDGET_CSS = `
     gap: 10px;
   }
   .broc-avatar {
-    width: 32px;
-    height: 32px;
+    width: 36px;
+    height: 36px;
     border-radius: 50%;
+    object-fit: cover;
+    border: 2px solid rgba(52, 211, 153, 0.55);
     background: var(--emerald);
-    color: #064e3b;
-    font-weight: 800;
-    font-size: 14px;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
+    flex-shrink: 0;
+  }
+  .broc-avatar.clive {
+    border-color: rgba(56, 189, 248, 0.65);
   }
   .broc-title { font-size: 15px; font-weight: 700; letter-spacing: -0.01em; }
   .broc-sub { font-size: 12px; color: #94a3b8; }

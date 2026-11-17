@@ -1,4 +1,5 @@
 import { DUAL_BRIDGE_SCRIPT, SHARED_WIDGET_CSS } from './bridge.js';
+import { CLIVE_AVATAR_DATA_URI } from '../assets/avatars.js';
 
 export const PRICE_COMPARE_WIDGET_URI = 'ui://broc/price-compare.html';
 
@@ -102,7 +103,7 @@ ${seedScript}
 
     document.getElementById('app').innerHTML =
       '<div class="broc-header">' +
-        '<div class="broc-brand"><span class="broc-avatar" style="background:#38bdf8;color:#082f49;">C</span><div>' +
+        '<div class="broc-brand"><img class="broc-avatar clive" src="${CLIVE_AVATAR_DATA_URI}" alt="Clive" /><div>' +
           '<div class="broc-title">Clive · ' + esc(c.categoryLabel) + '</div>' +
           '<div class="broc-sub">Top Pick: ' + esc(c.topPick) + ' (' + esc(c.topPickPlan) + ')</div>' +
         '</div></div>' +

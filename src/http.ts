@@ -33,6 +33,7 @@ import {
 import { buildSpendingDashboardHtml } from './widgets/spending-dashboard.js';
 import { buildSankeyWidgetHtml } from './widgets/sankey-widget.js';
 import { buildPriceCompareWidgetHtml } from './widgets/price-compare-widget.js';
+import { CLARA_PNG_BUFFER, CLIVE_PNG_BUFFER } from './assets/avatars.js';
 
 function resolvePublicBaseUrl(req: Request): string {
   if (process.env.PUBLIC_BASE_URL) {
@@ -141,6 +142,18 @@ export function createBrocHttpApp() {
 
   app.get('/clara-audit.py', (_req: Request, res: Response) => {
     res.type('text/x-python; charset=utf-8').send(CLARA_PORTABLE_PYTHON_SCRIPT);
+  });
+
+  app.get('/assets/avatars/clara.png', (_req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'public, max-age=86400');
+    res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+    res.type('image/png').send(CLARA_PNG_BUFFER);
+  });
+
+  app.get('/assets/avatars/clive.png', (_req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'public, max-age=86400');
+    res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+    res.type('image/png').send(CLIVE_PNG_BUFFER);
   });
 
   app.get(['/llms.txt', '/.well-known/llms.txt'], (_req: Request, res: Response) => {
