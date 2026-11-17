@@ -1,4 +1,4 @@
-import { DUAL_BRIDGE_SCRIPT, SHARED_WIDGET_CSS } from './bridge.js';
+import { DUAL_BRIDGE_SCRIPT, SHARED_WIDGET_CSS, BROC_PLATFORM_WIDGET_FOOTER_HTML } from './bridge.js';
 import { CLARA_AVATAR_DATA_URI } from '../assets/avatars.js';
 
 export const SANKEY_WIDGET_URI = 'ui://broc/sankey-cashflow.html';
@@ -137,7 +137,8 @@ ${seedScript}
           '<svg viewBox="0 0 '+W+' '+H+'" width="100%" style="display:block;">' + pathsSvg + nodesSvg + '</svg>' +
           '<div class="hover-banner" id="sankeyTip">Hover any ribbon to inspect monthly flow details</div>' +
         '</div>' +
-      '</div>';
+      '</div>' +
+      '${BROC_PLATFORM_WIDGET_FOOTER_HTML.replace(/'/g, "\\'")}';
 
     document.querySelectorAll('.sankey-link').forEach(el => {
       el.addEventListener('mouseenter', () => {

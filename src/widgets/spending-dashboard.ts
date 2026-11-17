@@ -1,4 +1,4 @@
-import { DUAL_BRIDGE_SCRIPT, SHARED_WIDGET_CSS } from './bridge.js';
+import { DUAL_BRIDGE_SCRIPT, SHARED_WIDGET_CSS, BROC_PLATFORM_WIDGET_FOOTER_HTML } from './bridge.js';
 import { CLARA_AVATAR_DATA_URI } from '../assets/avatars.js';
 
 export const SPENDING_DASHBOARD_URI = 'ui://broc/spending-dashboard.html';
@@ -166,6 +166,18 @@ ${seedScript}
       ? '<div class="kpi-card"><div class="kpi-label">Closing Balance</div><div class="kpi-val">'+fmtMoney(r.closingBalance, sym)+'</div></div>'
       : '<div class="kpi-card"><div class="kpi-label">Transactions</div><div class="kpi-val">'+esc(r.txCount)+'</div></div>';
 
+    let scopeNotesHtml = '';
+    if (!r.isSample && r.isShortPeriod) {
+      scopeNotesHtml += '<div class="scope-banner"><strong>Short Statement Window ('+esc(r.durationLabel)+'):</strong> Normalized to monthly (/mo) pace. Uploading 1+ full months improves recurring bill accuracy.</div>';
+    }
+    if (!r.isSample && (r.isLongHistoryTrimmed || (r.extraordinaryItems && r.extraordinaryItems.length > 0))) {
+      const trimNote = r.isLongHistoryTrimmed && r.fullHistoryLabel ? 'Using latest 12-month baseline from full ' + esc(r.fullHistoryLabel) + ' export. ' : '';
+      const extraNote = r.extraordinaryItems && r.extraordinaryItems.length > 0
+        ? 'Separated ' + r.extraordinaryItems.length + ' extraordinary one-off/tax item(s) from everyday /mo figures.'
+        : '';
+      scopeNotesHtml += '<div class="scope-banner">' + trimNote + extraNote + '</div>';
+    }
+
     document.getElementById('app').innerHTML =
       '<div class="broc-header">' +
         '<div class="broc-brand"><img class="broc-avatar" src="${CLARA_AVATAR_DATA_URI}" alt="Clara" /><div>' +
@@ -175,6 +187,7 @@ ${seedScript}
         '<span class="broc-pill">Unlock ~' + fmtMoney(r.totalAnnualSavings, sym) + '/yr</span>' +
       '</div>' +
       '<div class="broc-body">' +
+        scopeNotesHtml +
         '<div class="kpi-grid">' +
           '<div class="kpi-card"><div class="kpi-label">Monthly Spend</div><div class="kpi-val">'+fmtMoney(r.monthlySpend, sym)+'/mo</div></div>' +
           '<div class="kpi-card"><div class="kpi-label">Monthly Inflow</div><div class="kpi-val">'+fmtMoney(r.monthlyIncome, sym)+'/mo</div></div>' +
@@ -197,7 +210,8 @@ ${seedScript}
         '</div>' +
         '<div><div class="section-title"><span>Categories (click to inspect merchants)</span></div><div class="cat-list">' + catsHtml + '</div></div>' +
         (oppsHtml ? '<div><div class="section-title"><span>Clive &amp; Clara Savings Levers</span></div><div class="opp-grid">' + oppsHtml + '</div></div>' : '') +
-      '</div>';
+      '</div>' +
+      '${BROC_PLATFORM_WIDGET_FOOTER_HTML.replace(/'/g, "\\'")}';
   };
 </script>
 <script>${DUAL_BRIDGE_SCRIPT}</script>

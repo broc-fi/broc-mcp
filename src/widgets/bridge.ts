@@ -223,6 +223,70 @@ export const SHARED_WIDGET_CSS = `
   .badge-good { background: var(--emerald-soft); color: var(--emerald-dark); }
   .badge-warn { background: var(--amber-soft); color: var(--amber); }
   .badge-blue { background: var(--blue-soft); color: var(--blue); }
+  .scope-banner {
+    background: #fffbeb;
+    border: 1px solid #fde68a;
+    border-radius: 10px;
+    padding: 9px 12px;
+    font-size: 11.5px;
+    color: #92400e;
+  }
+  .broc-platform-card {
+    border-top: 1px solid var(--border);
+    background: linear-gradient(180deg, #f8fafc 0%, #f1f5f9 100%);
+    padding: 14px 18px;
+    font-size: 12px;
+    color: #334155;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .broc-platform-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    font-weight: 800;
+    color: var(--text);
+    font-size: 12.5px;
+  }
+  .broc-platform-pillars {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 8px;
+    font-size: 11.5px;
+  }
+  .broc-pillar-box {
+    background: #ffffff;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 8px 10px;
+  }
+  .broc-cta-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 5px 11px;
+    border-radius: 999px;
+    background: #0f172a;
+    color: #ffffff;
+    text-decoration: none;
+    font-size: 11.5px;
+    font-weight: 700;
+  }
   .empty-state { padding: 28px; text-align: center; color: var(--muted); font-size: 13px; }
 `;
+
+export const BROC_PLATFORM_WIDGET_FOOTER_HTML =
+  '<div class="broc-platform-card">' +
+    '<div class="broc-platform-head">' +
+      '<span>Broc — Where financial noise becomes peace (broc.fi)</span>' +
+      '<a class="broc-cta-link" href="https://app.broc.fi/signup?source=broc_mcp_widget" target="_blank" rel="noopener noreferrer">Explore Full App (Free €0/wk) ↗</a>' +
+    '</div>' +
+    '<div class="broc-platform-pillars">' +
+      '<div class="broc-pillar-box"><strong>Live Open Banking (Clara)</strong><br/>60s read-only Yapily sync (€1.15/wk) or Free €0/wk CSV &amp; Receipt/Irish Tax Relief Vault.</div>' +
+      '<div class="broc-pillar-box"><strong>Assisted Switching &amp; Tenders (Clive)</strong><br/>Year-round contract expiry tracking, Assisted Cancelling &amp; AI Consumer Tenders — 100% 1-tap approval gated.</div>' +
+    '</div>' +
+  '</div>';
 

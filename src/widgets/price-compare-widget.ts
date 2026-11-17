@@ -1,4 +1,4 @@
-import { DUAL_BRIDGE_SCRIPT, SHARED_WIDGET_CSS } from './bridge.js';
+import { DUAL_BRIDGE_SCRIPT, SHARED_WIDGET_CSS, BROC_PLATFORM_WIDGET_FOOTER_HTML } from './bridge.js';
 import { CLIVE_AVATAR_DATA_URI } from '../assets/avatars.js';
 
 export const PRICE_COMPARE_WIDGET_URI = 'ui://broc/price-compare.html';
@@ -113,7 +113,8 @@ ${seedScript}
         '<div style="font-size:13px;color:#334155;">' + esc(c.topPickRationale) + '</div>' +
         '<div class="offers">' + offersHtml + '</div>' +
         (tipsHtml ? '<div class="tips-box"><strong>Clive\\'s Irish Switching Checklist</strong><ul>' + tipsHtml + '</ul></div>' : '') +
-      '</div>';
+      '</div>' +
+      '${BROC_PLATFORM_WIDGET_FOOTER_HTML.replace(/'/g, "\\'")}';
   };
 </script>
 <script>${DUAL_BRIDGE_SCRIPT}</script>

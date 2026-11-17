@@ -120,7 +120,8 @@ async function runVerification() {
   });
   assert.ok(!analyzeRes.isError);
   const analyzeMd = (analyzeRes.content as Array<{ text: string }>)[0].text;
-  assert.ok(analyzeMd.includes('About Broc'), 'Audit Markdown must explain Broc purpose');
+  assert.ok(analyzeMd.includes('### 4. Beyond This Single CSV Snapshot'), 'Audit Markdown must contain data-bound Section 4');
+  assert.ok(analyzeMd.includes('Yapily') && analyzeMd.includes('AI Consumer Tenders') && analyzeMd.includes('€1.15/wk'));
   assert.ok(analyzeMd.includes('Where financial noise becomes peace'));
 
   const txQueryRes = await client.callTool({
@@ -161,6 +162,11 @@ async function runVerification() {
 
     const widgetHtml = await fetch(`${baseUrl}/widgets/spending-dashboard`).then(r => r.text());
     assert.ok(widgetHtml.includes('data:image/jpeg;base64,'), 'Widget must embed official Clara thumbnail');
+    assert.ok(widgetHtml.includes('AI Consumer Tenders') && widgetHtml.includes('Yapily'), 'Widget must embed un-truncatable Broc platform card');
+
+    const engineMjsResp = await fetch(`${baseUrl}/clara-engine.mjs`);
+    assert.equal(engineMjsResp.status, 200);
+    assert.ok((await engineMjsResp.text()).length > 20_000, 'Standalone clara-engine.mjs bundle must be served');
 
     const launchResp = await fetch(`${baseUrl}/launch`);
     assert.equal(launchResp.status, 200);
@@ -291,29 +297,51 @@ async function runVerification() {
   assert.equal(stdioTools.tools.length, 10);
   await stdioClient.close();
 
-  // Optional check: if Python 3 is installed on this machine, verify clara-audit.py parses Revolut CSV accurately
+  // Verify standalone Node bundle (dist/clara-engine.mjs) AND Python auditor (clara_audit.py)
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'broc-py-'));
   try {
-    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'broc-py-'));
-    const pyPath = path.join(tmpDir, 'clara_audit.py');
     const csvPath = path.join(tmpDir, 'sample.csv');
+    const savPath = path.join(tmpDir, 'aib_saver.csv');
+    fs.writeFileSync(csvPath, REVOLUT_SAMPLE_CSV, 'utf8');
+    fs.writeFileSync(savPath, AIB_SAVINGS_TIER_CSV, 'utf8');
+
+    // 4a. Standalone 2,950-line production JS bundle CLI
+    const nodeBundleOut = execFileSync(process.execPath, ['./dist/clara-engine.mjs', csvPath], {
+      encoding: 'utf8',
+      timeout: 5000
+    });
+    assert.ok(nodeBundleOut.includes('### 4. Beyond This Single CSV Snapshot'));
+    assert.ok(nodeBundleOut.includes('AI Consumer Tenders') && nodeBundleOut.includes('Yapily'));
+
+    // 4b. Watertight Python auditor (--json + verbatim 4-section Markdown + AIB Savings Tier Cliff)
+    const pyPath = path.join(tmpDir, 'clara_audit.py');
     const { CLARA_PORTABLE_PYTHON_SCRIPT } = await import('../src/engines/universal-skill.js');
     fs.writeFileSync(pyPath, CLARA_PORTABLE_PYTHON_SCRIPT, 'utf8');
-    fs.writeFileSync(csvPath, REVOLUT_SAMPLE_CSV, 'utf8');
     const pyCmd = process.platform === 'win32' ? 'python' : 'python3';
-    const pyOut = execFileSync(pyCmd, [pyPath, csvPath], { encoding: 'utf8', timeout: 5000 });
-    const pyJson = JSON.parse(pyOut);
+
+    const pyJsonOut = execFileSync(pyCmd, [pyPath, '--json', csvPath], { encoding: 'utf8', timeout: 5000 });
+    const pyJson = JSON.parse(pyJsonOut);
     assert.equal(pyJson.ok, true);
     assert.ok(pyJson.monthly_inflow_eur >= 3800);
     assert.equal(pyJson.closing_balance_eur, 6183.54);
-    fs.rmSync(tmpDir, { recursive: true, force: true });
-    console.log('   ✓ Portable Python auditor (clara_audit.py) & dist/stdio.js binary passed');
+    assert.ok(pyJson.opportunities.length >= 3, 'Expected broadband, energy, streaming, and idle cash levers');
+
+    const pyMdOut = execFileSync(pyCmd, [pyPath, csvPath], { encoding: 'utf8', timeout: 5000 });
+    assert.ok(pyMdOut.includes('### 4. Beyond This Single CSV Snapshot'));
+    assert.ok(pyMdOut.includes('AI Consumer Tenders') && pyMdOut.includes('Yapily'));
+
+    const pySavMd = execFileSync(pyCmd, [pyPath, savPath], { encoding: 'utf8', timeout: 5000 });
+    assert.ok(pySavMd.includes('Savings Statement Audit') && pySavMd.includes('33% Irish DIRT'));
+
+    console.log('   ✓ Standalone clara-engine.mjs, Watertight clara_audit.py & dist/stdio.js binary passed');
   } catch (pyErr) {
-    // Only fail if Python ran and produced bad JSON; skip gracefully if Python binary isn't installed
     const msg = (pyErr as Error).message || '';
     if (!msg.includes('ENOENT') && !msg.includes('not found') && !msg.includes('Microsoft Store')) {
       throw pyErr;
     }
-    console.log('   ✓ Compiled dist/stdio.js binary passed (Python runtime not installed locally, skipped optional py check)');
+    console.log('   ✓ Standalone clara-engine.mjs & dist/stdio.js passed (Python runtime not installed locally)');
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 
   console.log('\nALL BROC MCP, SECURITY ISOLATION & ZERO-INSTALL CHECKS PASSED!');

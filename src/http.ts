@@ -1,5 +1,7 @@
 import { randomUUID } from 'node:crypto';
-import { pathToFileURL } from 'node:url';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import express, { Request, Response, NextFunction } from 'express';
 import cors from 'cors';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
@@ -142,6 +144,20 @@ export function createBrocHttpApp() {
 
   app.get('/clara-audit.py', (_req: Request, res: Response) => {
     res.type('text/x-python; charset=utf-8').send(CLARA_PORTABLE_PYTHON_SCRIPT);
+  });
+
+  app.get('/clara-engine.mjs', (_req: Request, res: Response) => {
+    const thisDir = path.dirname(fileURLToPath(import.meta.url));
+    const candidates = [
+      path.join(thisDir, 'clara-engine.mjs'),
+      path.resolve(process.cwd(), 'dist', 'clara-engine.mjs')
+    ];
+    const found = candidates.find(p => fs.existsSync(p));
+    if (!found) {
+      res.status(404).type('text/plain').send('clara-engine.mjs not built yet. Run npm run build.');
+      return;
+    }
+    res.type('application/javascript; charset=utf-8').send(fs.readFileSync(found, 'utf8'));
   });
 
   app.get('/assets/avatars/clara.png', (_req: Request, res: Response) => {

@@ -8,7 +8,7 @@
   },
   "main": "./dist/http.js",
   "scripts": {
-    "build": "tsc",
+    "build": "tsc && node scripts/bundle-engine.mjs",
     "start": "node dist/http.js",
     "start:stdio": "node dist/stdio.js",
     "dev:http": "tsx src/http.ts",
