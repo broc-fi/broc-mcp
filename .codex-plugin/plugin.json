@@ -1,0 +1,8 @@
+{
+  "name": "broc",
+  "version": "1.0.0",
+  "description": "Broc AI Financial Assistant (Clara & Clive) — Multi-bank CSV statement analyzer, Sankey cash flow mapper, Irish utility/broadband/savings price comparison, Broc Blog, and official platform docs.",
+  "skills": "./skills",
+  "mcp": "./.codex-mcp.json"
+}
+

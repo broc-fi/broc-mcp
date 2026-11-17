@@ -1,0 +1,35 @@
+{
+  "name": "@broc-fi/broc-mcp",
+  "version": "1.0.0",
+  "description": "Broc MCP Server & Claude / ChatGPT Plugin — Multi-Bank CSV Analyzer, Sankey Cash Flow, Irish Price Compare, Blog & Docs",
+  "type": "module",
+  "bin": {
+    "broc-mcp": "./dist/stdio.js"
+  },
+  "main": "./dist/http.js",
+  "scripts": {
+    "build": "tsc",
+    "start": "node dist/http.js",
+    "start:stdio": "node dist/stdio.js",
+    "dev:http": "tsx src/http.ts",
+    "dev:stdio": "tsx src/stdio.ts",
+    "test": "npm run build && tsx tests/verify-all.ts"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.17.0",
+    "cors": "^2.8.5",
+    "express": "^4.21.2",
+    "zod": "^3.24.2"
+  },
+  "devDependencies": {
+    "@types/cors": "^2.8.17",
+    "@types/express": "^4.17.21",
+    "@types/node": "^22.13.0",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.3"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "license": "MIT"
+}

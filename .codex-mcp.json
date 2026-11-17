@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "broc": {
+      "command": "node",
+      "args": ["./dist/stdio.js"]
+    }
+  }
+}
+

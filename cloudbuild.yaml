@@ -1,0 +1,21 @@
+steps:
+  - name: 'gcr.io/cloud-builders/docker'
+    args: ['build', '-t', 'gcr.io/$PROJECT_ID/broc-mcp:$COMMIT_SHA', '-t', 'gcr.io/$PROJECT_ID/broc-mcp:latest', '.']
+  - name: 'gcr.io/cloud-builders/docker'
+    args: ['push', 'gcr.io/$PROJECT_ID/broc-mcp:$COMMIT_SHA']
+  - name: 'gcr.io/google.com/cloudsdktool/cloud-sdk'
+    entrypoint: gcloud
+    args:
+      - 'run'
+      - 'deploy'
+      - 'broc-mcp'
+      - '--image=gcr.io/$PROJECT_ID/broc-mcp:$COMMIT_SHA'
+      - '--region=europe-west1'
+      - '--platform=managed'
+      - '--allow-unauthenticated'
+      - '--port=8080'
+      - '--memory=512Mi'
+images:
+  - 'gcr.io/$PROJECT_ID/broc-mcp:$COMMIT_SHA'
+  - 'gcr.io/$PROJECT_ID/broc-mcp:latest'
+

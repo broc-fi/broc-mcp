@@ -1,0 +1,27 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "broc",
+  "version": "1.0.0",
+  "description": "Broc AI Financial Assistant (Clara & Clive) — Multi-bank CSV statement analyzer, Sankey cash flow mapper, Irish utility/broadband/savings price comparison, Broc Blog, and official platform docs.",
+  "author": {
+    "name": "Broc-AI Limited",
+    "email": "help@broc.fi",
+    "url": "https://broc.fi"
+  },
+  "homepage": "https://broc.fi",
+  "repository": "https://github.com/broc-fi/broc-mcp",
+  "license": "MIT",
+  "keywords": [
+    "finance",
+    "ireland",
+    "csv-analyzer",
+    "cash-flow",
+    "sankey",
+    "price-comparison",
+    "broadband",
+    "energy",
+    "savings",
+    "broc"
+  ]
+}
+
