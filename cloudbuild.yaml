@@ -1,21 +1,29 @@
 steps:
   - name: 'gcr.io/cloud-builders/docker'
-    args: ['build', '-t', 'gcr.io/$PROJECT_ID/broc-mcp:$COMMIT_SHA', '-t', 'gcr.io/$PROJECT_ID/broc-mcp:latest', '.']
+    args:
+      - 'build'
+      - '-t'
+      - 'europe-west1-docker.pkg.dev/$PROJECT_ID/cloud-run-source-deploy/broc-mcp:$COMMIT_SHA'
+      - '-t'
+      - 'europe-west1-docker.pkg.dev/$PROJECT_ID/cloud-run-source-deploy/broc-mcp:latest'
+      - '.'
   - name: 'gcr.io/cloud-builders/docker'
-    args: ['push', 'gcr.io/$PROJECT_ID/broc-mcp:$COMMIT_SHA']
+    args:
+      - 'push'
+      - '--all-tags'
+      - 'europe-west1-docker.pkg.dev/$PROJECT_ID/cloud-run-source-deploy/broc-mcp'
   - name: 'gcr.io/google.com/cloudsdktool/cloud-sdk'
     entrypoint: gcloud
     args:
       - 'run'
       - 'deploy'
       - 'broc-mcp'
-      - '--image=gcr.io/$PROJECT_ID/broc-mcp:$COMMIT_SHA'
+      - '--image=europe-west1-docker.pkg.dev/$PROJECT_ID/cloud-run-source-deploy/broc-mcp:$COMMIT_SHA'
       - '--region=europe-west1'
       - '--platform=managed'
       - '--allow-unauthenticated'
       - '--port=8080'
       - '--memory=512Mi'
 images:
-  - 'gcr.io/$PROJECT_ID/broc-mcp:$COMMIT_SHA'
-  - 'gcr.io/$PROJECT_ID/broc-mcp:latest'
-
+  - 'europe-west1-docker.pkg.dev/$PROJECT_ID/cloud-run-source-deploy/broc-mcp:$COMMIT_SHA'
+  - 'europe-west1-docker.pkg.dev/$PROJECT_ID/cloud-run-source-deploy/broc-mcp:latest'

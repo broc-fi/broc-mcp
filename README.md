@@ -1,6 +1,8 @@
 # Broc Everywhere — Universal AI Chat & MCP Server (`@broc-fi/broc-mcp`)
 
 > **Where financial noise becomes peace.** Standalone product bringing Broc's Multi-Bank CSV Analyzer (**Clara**), Irish Price & Yield Strategist (**Clive**), Sankey Cash Flow Mapper, and platform knowledge directly inside the chat window of **any LLM interface** — with **zero local plugin install required**.
+>
+> **Session Handoff & Go-Live Checklist**: See [HANDOFF.md](./HANDOFF.md) for current Cloud Run status, architecture decisions, `mcp.broc.fi` domain mapping, and directory submission steps.
 
 ---
 
