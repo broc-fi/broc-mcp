@@ -151,7 +151,6 @@ async function runVerification() {
     assert.equal(skillResp.status, 200);
     const skillText = await skillResp.text();
     assert.ok(skillText.includes('Clara') && skillText.includes('Clive') && skillText.includes('clara_audit.py'));
-    assert.ok(skillText.includes('/assets/avatars/clara.png') && skillText.includes('/assets/avatars/clive.png'));
 
     const claraPngResp = await fetch(`${baseUrl}/assets/avatars/clara.png`);
     assert.equal(claraPngResp.status, 200);

@@ -123,7 +123,6 @@ export function createBrocMcpServer(options: CreateBrocMcpServerOptions = {}): M
     {
       instructions:
         'Broc AI Financial Assistant ("Where financial noise becomes peace" — broc.fi), featuring Clara (Personal Financial Analyst) and Clive (Financial Strategist & Negotiator). ' +
-        'Never generate AI portraits or search stock images for Clara or Clive — only use Broc’s official avatars (https://broc.fi/assets/images/avatars/clara.png and https://broc.fi/assets/images/avatars/clive.png) or text-only headers. ' +
         'When a user attaches, pastes, or links a bank CSV in chat, pass its content (`csvText`, `csvBase64`, `csvUrl`, or local `filePath`) to `analyze_bank_csv` (if a file is very large in a sandbox, you may pass multiple chunks with `appendToExistingSession: true` or keep Date/Description/Amount/Currency/Balance columns). ' +
         'Use `get_cash_flow_sankey` and `query_imported_transactions` for follow-up analysis, `compare_prices` for Clive’s Irish broadband/energy/mobile/savings/insurance/streaming comparisons, and `get_broc_docs` / `list_blog_posts` to explain Broc’s mission, read-only Open Banking (Yapily), and Free (€0/wk) vs Standard (€1.15/wk) plans.'
     }
