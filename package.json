@@ -13,7 +13,8 @@
     "start:stdio": "node dist/stdio.js",
     "dev:http": "tsx src/http.ts",
     "dev:stdio": "tsx src/stdio.ts",
-    "test": "npm run build && tsx tests/verify-all.ts"
+    "test": "npm run build && tsx tests/verify-all.ts",
+    "verify:live": "node scripts/verify-live.mjs"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",

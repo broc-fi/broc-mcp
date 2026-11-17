@@ -56,19 +56,43 @@ We reviewed `broc-mcp` alongside the Broc homepage repo (`website/web_app/js/lan
 
 ---
 
-## 4. Next Steps Checklist (Can Be Done Partially from Mobile)
+## 4. Quick Resume & Go-Live Checklist (From Any Device)
 
-### Step 1 — Approve GitHub App & Enable Continuous Deploy to Cloud Run (Can do on mobile browser!)
-1. As `broc-fi` GitHub Org Owner, open:
-   **https://github.com/organizations/broc-fi/settings/installations**
-   → Click **Review request** next to **Google Cloud Build** → **Approve and install** (granting access to `broc-mcp`).
-2. In Google Cloud Console (**Cloud Run → `broc-prod` → `broc-mcp`**):
-   - Tap **Set up continuous deployment** → choose **GitHub** → select `broc-fi/broc-mcp` (`main` branch).
-   - Build type: **Dockerfile** (`/Dockerfile`) *or* **Cloud Build configuration file** (`/cloudbuild.yaml` — now updated to Artifact Registry).
-   - Save — this will automatically build and deploy `main` (rolling out the new watertight engine & non-truncatable messaging!).
+### Step 0 — Clone or Pull Repo on Your Other Device
+```bash
+git clone https://github.com/broc-fi/broc-mcp.git
+cd broc-mcp
+npm install
+npm test
+```
+*(If already cloned: `git pull && npm install && npm test`)*
 
-### Step 2 — Point `mcp.broc.fi` to Cloud Run
-1. In Cloud Run (`broc-mcp` → **Integrations / Custom Domains**) or Cloud Shell:
+### Step 1 — Roll Out Latest `main` to Cloud Run (`broc-prod` / `europe-west1`)
+Choose **either** CLI deploy (Option A) **or** GitHub Continuous Deployment (Option B):
+
+- **Option A — Direct `gcloud` Deploy (1 command if `gcloud` is installed)**:
+  ```bash
+  gcloud config set project broc-prod
+  gcloud run deploy broc-mcp \
+    --source . \
+    --region europe-west1 \
+    --allow-unauthenticated \
+    --port 8080 \
+    --memory 512Mi
+  ```
+- **Option B — GitHub Continuous Deployment (Can also be done from a browser)**:
+  1. As `broc-fi` GitHub Org Owner, open **https://github.com/organizations/broc-fi/settings/installations** → **Review request** next to **Google Cloud Build** → **Approve and install** (granting access to `broc-mcp`).
+  2. In Google Cloud Console (**Cloud Run → `broc-prod` → `broc-mcp`**) → **Set up continuous deployment** → choose **GitHub** → select `broc-fi/broc-mcp` (`main` branch, Dockerfile `/Dockerfile` or `/cloudbuild.yaml`).
+
+### Step 2 — Run Automated Live Verification (`npm run verify:live`)
+Right after Cloud Run finishes deploying, run:
+```bash
+npm run verify:live
+```
+This tests the live Cloud Run service end-to-end (`/health`, `/clara-engine.mjs`, `/clara-audit.py`, `/skill.md`, `/launch`, official avatars, widgets, `/openapi.json`, live REST CSV session isolation + wipe, and live Streamable HTTP `/mcp` tool calls).
+
+### Step 3 — Point `mcp.broc.fi` Custom Domain to Cloud Run
+1. Map the custom domain in Cloud Run (`broc-mcp` → **Integrations / Custom Domains**) or via CLI:
    ```bash
    gcloud beta run domain-mappings create \
      --service broc-mcp \
@@ -79,24 +103,28 @@ We reviewed `broc-mcp` alongside the Broc homepage repo (`website/web_app/js/lan
    - **Type**: `CNAME`
    - **Name**: `mcp`
    - **Target**: `ghs.googlehosted.com.` *(DNS-only / grey cloud if using Cloudflare while Google provisions the managed SSL cert).*
-3. Once `https://mcp.broc.fi/health` responds over HTTPS, pin `PUBLIC_BASE_URL`:
+3. Once `https://mcp.broc.fi/health` responds over HTTPS, pin `PUBLIC_BASE_URL` and re-verify:
    ```bash
    gcloud run services update broc-mcp \
      --region europe-west1 \
      --set-env-vars PUBLIC_BASE_URL=https://mcp.broc.fi
+
+   BROC_LIVE_URL=https://mcp.broc.fi npm run verify:live
    ```
 
-### Step 3 — Smoke-Test the Updated Revision on Mobile / Desktop
-1. Open `https://mcp.broc.fi/launch` (or `https://broc-mcp-109256584979.europe-west1.run.app/launch` before DNS cutover).
-2. Tap **Open in ChatGPT** and **Open in Claude**:
-   - Confirm Turn 1 prints the full Broc introduction verbatim (with Open Banking via Yapily, Assisted Cancelling, AI Consumer Tenders, Receipt/Tax Vault, and Free €0/wk vs Standard €1.15/wk — and **no** fake stock cartoon portraits).
-   - Reply `"Run sample"` or attach a real Revolut/AIB `.csv` and confirm all **4 numbered sections** render completely without truncating Section 4.
+### Step 4 — Interactive Claude & ChatGPT Smoke Tests
+1. **Claude (`claude.ai` or Claude Desktop)**:
+   - **Remote MCP Connector**: **Settings → Integrations → Add Custom Integration** → paste `https://mcp.broc.fi/mcp` (or `https://broc-mcp-109256584979.europe-west1.run.app/mcp` before DNS cutover). Ask *"Run a sample spending audit and show my Sankey cash flow"* and *"Compare 1Gb broadband vs €65/mo Virgin Media"* to verify inline interactive HTML widgets.
+   - **Zero-Install Launchpad**: Open `/launch` → tap **Open in Claude**.
+2. **ChatGPT**:
+   - **Remote MCP Connector**: **Settings → Apps & Connectors → Create** → paste `/mcp` URL (`Authentication: None`) → verify `text/html+skybridge` widgets render inline.
+   - **Zero-Install Launchpad**: Open `/launch` → tap **Open in ChatGPT** → confirm Turn-1 welcome prints verbatim (with Yapily Open Banking, Assisted Cancelling, AI Consumer Tenders, Receipt/Tax Vault, Free €0/wk vs Standard €1.15/wk, and no fake AI portraits), then reply `"Run sample"` or attach a real `.csv` and confirm all **4 numbered sections** render intact.
 
-### Step 4 — Submit to Public AI Directories (Back at Desktop)
+### Step 5 — Submit to Public AI Directories
 Once `https://mcp.broc.fi/mcp` is live:
 1. **OpenAI Unified Plugins Directory** (`https://platform.openai.com` → **Apps / Plugins → Upload new plugin**):
-   - Zip `.claude-plugin/plugin.json` (as `plugin.json`), an `mcp.json` pointing to `https://mcp.broc.fi/mcp`, `skills/`, and `agents/` and submit so `@broc` appears in ChatGPT's left-sidebar **Plugins** directory for all users.
+   - Zip `.claude-plugin/plugin.json` (as `plugin.json`), an `mcp.json` pointing to `https://mcp.broc.fi/mcp`, `skills/`, and `agents/` and submit so `@broc` appears in ChatGPT's left-sidebar **Plugins** directory.
 2. **Anthropic Claude Integrations / MCP Directory**:
-   - Test `https://mcp.broc.fi/mcp` in `claude.ai` → **Settings → Integrations → Add Custom Integration**, then submit `https://mcp.broc.fi/mcp` to Anthropic's remote MCP directory.
+   - Submit `https://mcp.broc.fi/mcp` to Anthropic's remote MCP directory.
 3. **Link from `broc.fi` (Optional)**:
    - Add a subtle *"Use Clara & Clive in ChatGPT / Claude / Any AI → `mcp.broc.fi/launch`"* link in the `broc.fi` footer or `links.broc.fi`.
