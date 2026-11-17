@@ -1,10 +1,9 @@
+import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import {
   AnalysisReport,
   ParsedCSVResult,
-  ExpenseTx,
-  IncomeTx,
   parseCSVStatementText,
   mergeMultipleParsedCSVs,
   buildRealAnalysisReport,
@@ -13,11 +12,28 @@ import {
 } from './csv-analyzer.js';
 
 export interface StoredStatementSession {
-  sessionId: string;
+  storageKey: string;
+  publicSessionId: string;
+  namespace: string | null;
   updatedAt: string;
+  expiresAt: number;
   files: Array<{ fileName: string; bankLabel: string | null; txCount: number }>;
   parsed: ParsedCSVResult;
   report: AnalysisReport;
+}
+
+export interface SessionScopeOptions {
+  /**
+   * Connection-level isolation namespace (used by MCP transports so two concurrent MCP
+   * connections can never collide even if both omit sessionId or pass "default").
+   */
+  namespace?: string;
+  /**
+   * Enforces unguessable 128-bit server-minted `broc_sess_<32 hex>` tokens (used on
+   * stateless HTTP REST `/api/v1/*` and `/widgets/*` routes so users can never guess or
+   * share predictable IDs like "default").
+   */
+  requireOpaqueToken?: boolean;
 }
 
 export interface TransactionQueryFilter {
@@ -44,54 +60,185 @@ export interface NormalizedLedgerRow {
   rawDescription: string;
 }
 
+const OPAQUE_TOKEN_REGEX = /^broc_sess_[a-f0-9]{32}$/;
+const DEFAULT_TTL_MS = 30 * 60 * 1000; // 30 minutes ephemeral TTL
+const MAX_ACTIVE_SESSIONS = 500;
+
 const sessions = new Map<string, StoredStatementSession>();
 
-function getOptionalPersistenceFile(sessionId: string): string | null {
-  const dir = process.env.BROC_DATA_DIR;
-  if (!dir) return null;
-  const safeId = sessionId.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 64) || 'default';
-  return path.join(dir, `session-${safeId}.json`);
+function getSessionTtlMs(): number {
+  const envVal = Number(process.env.BROC_SESSION_TTL_MS);
+  if (Number.isFinite(envVal) && envVal > 0) return envVal;
+  return DEFAULT_TTL_MS;
 }
 
-function persistSessionIfConfigured(session: StoredStatementSession): void {
-  const filePath = getOptionalPersistenceFile(session.sessionId);
+function getMaxSessions(): number {
+  const envVal = Number(process.env.BROC_MAX_SESSIONS);
+  if (Number.isFinite(envVal) && envVal >= 10) return Math.floor(envVal);
+  return MAX_ACTIVE_SESSIONS;
+}
+
+export function generateOpaqueSessionToken(): string {
+  return `broc_sess_${randomBytes(16).toString('hex')}`;
+}
+
+export function isValidOpaqueSessionToken(id?: string | null): boolean {
+  return typeof id === 'string' && OPAQUE_TOKEN_REGEX.test(id.trim());
+}
+
+export function generateConnectionNamespace(): string {
+  return `mcp_${randomBytes(16).toString('hex')}`;
+}
+
+function purgeExpiredSessions(now = Date.now()): void {
+  for (const [key, entry] of sessions.entries()) {
+    if (entry.expiresAt <= now) {
+      sessions.delete(key);
+    }
+  }
+}
+
+// Background cleanup timer (unref'd so it never blocks Node exit in tests or stdio CLI)
+const sweepTimer = setInterval(() => purgeExpiredSessions(), 5 * 60 * 1000);
+if (typeof sweepTimer.unref === 'function') {
+  sweepTimer.unref();
+}
+
+function enforceCapacityLimit(): void {
+  const max = getMaxSessions();
+  while (sessions.size >= max) {
+    const oldestKey = sessions.keys().next().value;
+    if (!oldestKey) break;
+    sessions.delete(oldestKey);
+  }
+}
+
+function sanitizeClientLabel(raw?: string): string {
+  const trimmed = (raw || 'default').trim();
+  const safe = trimmed.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 64);
+  return safe || 'default';
+}
+
+function resolveLookupKey(rawSessionId: string | undefined, scope: SessionScopeOptions): string | null {
+  if (scope.requireOpaqueToken) {
+    const candidate = (rawSessionId || '').trim();
+    if (!isValidOpaqueSessionToken(candidate)) {
+      return null;
+    }
+    return `tok:${candidate}`;
+  }
+
+  const ns = (scope.namespace || 'local').trim() || 'local';
+  const label = sanitizeClientLabel(rawSessionId);
+  return `ns:${ns}:${label}`;
+}
+
+function getOptionalPersistenceFile(storageKey: string, scope: SessionScopeOptions): string | null {
+  // Never persist user statements to disk on remote HTTP servers or opaque-token routes
+  if (scope.requireOpaqueToken || process.env.BROC_DISABLE_LOCAL_FILE_READ === '1') {
+    return null;
+  }
+  const dir = process.env.BROC_DATA_DIR;
+  if (!dir) return null;
+  const safeName = storageKey.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 96);
+  return path.join(dir, `session-${safeName}.json`);
+}
+
+function persistSessionIfConfigured(session: StoredStatementSession, scope: SessionScopeOptions): void {
+  const filePath = getOptionalPersistenceFile(session.storageKey, scope);
   if (!filePath) return;
   try {
     fs.mkdirSync(path.dirname(filePath), { recursive: true });
     fs.writeFileSync(filePath, JSON.stringify(session, null, 2), 'utf8');
   } catch {
-    // Non-fatal in read-only container environments
+    // Non-fatal in read-only environments
   }
 }
 
-function loadSessionIfPersisted(sessionId: string): StoredStatementSession | null {
-  const existing = sessions.get(sessionId);
-  if (existing) return existing;
-  const filePath = getOptionalPersistenceFile(sessionId);
+function loadSessionInternal(storageKey: string, scope: SessionScopeOptions): StoredStatementSession | null {
+  const now = Date.now();
+  const existing = sessions.get(storageKey);
+  if (existing) {
+    if (existing.expiresAt <= now) {
+      sessions.delete(storageKey);
+      return null;
+    }
+    // Refresh idle TTL on active read and promote in Map insertion order (LRU)
+    existing.expiresAt = now + getSessionTtlMs();
+    sessions.delete(storageKey);
+    sessions.set(storageKey, existing);
+    return existing;
+  }
+
+  const filePath = getOptionalPersistenceFile(storageKey, scope);
   if (!filePath || !fs.existsSync(filePath)) return null;
   try {
     const raw = fs.readFileSync(filePath, 'utf8');
     const loaded = JSON.parse(raw) as StoredStatementSession;
-    sessions.set(sessionId, loaded);
+    if (loaded.expiresAt && loaded.expiresAt <= now) {
+      try {
+        fs.unlinkSync(filePath);
+      } catch {}
+      return null;
+    }
+    loaded.expiresAt = now + getSessionTtlMs();
+    sessions.set(storageKey, loaded);
     return loaded;
   } catch {
     return null;
   }
 }
 
-export function ingestCSVStatements(params: {
-  sessionId?: string;
-  csvFiles: Array<{ fileName?: string; csvText?: string; filePath?: string }>;
-  appendToExistingSession?: boolean;
-}): {
+export function ingestCSVStatements(
+  params: {
+    sessionId?: string;
+    csvFiles: Array<{ fileName?: string; csvText?: string; filePath?: string }>;
+    appendToExistingSession?: boolean;
+  },
+  scope: SessionScopeOptions = {}
+): {
   ok: boolean;
   errorCode?: string;
   errorMessage?: string;
   sessionId: string;
+  expiresInSeconds: number;
   parsed: ParsedCSVResult;
   report?: AnalysisReport;
 } {
-  const sessionId = (params.sessionId || 'default').trim() || 'default';
+  purgeExpiredSessions();
+  const ttlMs = getSessionTtlMs();
+  const expiresInSeconds = Math.round(ttlMs / 1000);
+
+  let publicSessionId: string;
+  let storageKey: string;
+  let existing: StoredStatementSession | null = null;
+
+  if (scope.requireOpaqueToken) {
+    const candidate = (params.sessionId || '').trim();
+    if (params.appendToExistingSession && isValidOpaqueSessionToken(candidate)) {
+      const candidateKey = `tok:${candidate}`;
+      existing = loadSessionInternal(candidateKey, scope);
+      if (existing) {
+        publicSessionId = candidate;
+        storageKey = candidateKey;
+      } else {
+        publicSessionId = generateOpaqueSessionToken();
+        storageKey = `tok:${publicSessionId}`;
+      }
+    } else {
+      // Always mint a fresh unguessable 128-bit token for new stateless HTTP uploads
+      publicSessionId = generateOpaqueSessionToken();
+      storageKey = `tok:${publicSessionId}`;
+    }
+  } else {
+    const ns = (scope.namespace || 'local').trim() || 'local';
+    publicSessionId = sanitizeClientLabel(params.sessionId);
+    storageKey = `ns:${ns}:${publicSessionId}`;
+    if (params.appendToExistingSession) {
+      existing = loadSessionInternal(storageKey, scope);
+    }
+  }
+
   const parsedBatch: ParsedCSVResult[] = [];
 
   for (const item of params.csvFiles) {
@@ -99,14 +246,23 @@ export function ingestCSVStatements(params: {
     let fileName = item.fileName || 'statement.csv';
 
     if (!rawText && item.filePath) {
-      // Only allow local file reading when explicitly enabled or running locally via stdio
-      if (process.env.BROC_DISABLE_LOCAL_FILE_READ === '1') {
+      if (process.env.BROC_DISABLE_LOCAL_FILE_READ === '1' || scope.requireOpaqueToken) {
         return {
           ok: false,
           errorCode: 'file_path_disabled',
-          errorMessage: 'Reading local file paths is disabled on remote HTTP servers. Pass raw CSV content in `csvText` instead.',
-          sessionId,
-          parsed: { ok: false, errorCode: 'file_path_disabled', fileName, bankLabel: null, currencyCode: 'EUR', currencySymbol: '€', closingBalance: null }
+          errorMessage:
+            'Reading server local file paths is disabled on remote HTTP endpoints. Attach the CSV in chat (`openaiFileIdRefs`), or pass `csvText`, `csvBase64`, or `csvUrl`.',
+          sessionId: publicSessionId,
+          expiresInSeconds,
+          parsed: {
+            ok: false,
+            errorCode: 'file_path_disabled',
+            fileName,
+            bankLabel: null,
+            currencyCode: 'EUR',
+            currencySymbol: '€',
+            closingBalance: null
+          }
         };
       }
       try {
@@ -117,8 +273,17 @@ export function ingestCSVStatements(params: {
           ok: false,
           errorCode: 'file_read_error',
           errorMessage: `Could not read CSV file at ${item.filePath}: ${(err as Error).message}`,
-          sessionId,
-          parsed: { ok: false, errorCode: 'file_read_error', fileName, bankLabel: null, currencyCode: 'EUR', currencySymbol: '€', closingBalance: null }
+          sessionId: publicSessionId,
+          expiresInSeconds,
+          parsed: {
+            ok: false,
+            errorCode: 'file_read_error',
+            fileName,
+            bankLabel: null,
+            currencyCode: 'EUR',
+            currencySymbol: '€',
+            closingBalance: null
+          }
         };
       }
     }
@@ -134,81 +299,121 @@ export function ingestCSVStatements(params: {
       ok: false,
       errorCode: firstErr?.errorCode || 'parse_failed',
       errorMessage:
-        firstErr?.errorCode === 'unrecognized_columns'
-          ? `Could not detect Date and Amount columns in ${firstErr.fileName} (header preview: "${firstErr.previewHeader || 'none'}").`
-          : `Failed to parse transactions from CSV (${firstErr?.errorCode || 'empty'}).`,
-      sessionId,
+        firstErr?.errorCode === 'binary'
+          ? `${firstErr.fileName} looks like a binary Excel (.xlsx) or PDF file rather than a plain-text .csv export.`
+          : firstErr?.errorCode === 'no_expenses'
+            ? `${firstErr.fileName} only contains incoming credits or own-account transfers with no outgoing spending to audit.`
+            : firstErr?.errorCode === 'unrecognized_columns'
+              ? `Could not detect Date and Amount columns in ${firstErr.fileName} (header preview: "${firstErr.previewHeader || 'none'}").`
+              : `Failed to parse transactions from CSV (${firstErr?.errorCode || 'empty'}).`,
+      sessionId: publicSessionId,
+      expiresInSeconds,
       parsed: firstErr
     };
   }
 
-  const existing = params.appendToExistingSession ? loadSessionIfPersisted(sessionId) : null;
   const toMerge = existing ? [existing.parsed, ...validParsed] : validParsed;
   const mergedParsed = mergeMultipleParsedCSVs(toMerge);
   const report = buildRealAnalysisReport(mergedParsed);
 
+  if (!sessions.has(storageKey)) {
+    enforceCapacityLimit();
+  }
+
+  const now = Date.now();
   const sessionRecord: StoredStatementSession = {
-    sessionId,
-    updatedAt: new Date().toISOString(),
+    storageKey,
+    publicSessionId,
+    namespace: scope.requireOpaqueToken ? null : (scope.namespace || 'local'),
+    updatedAt: new Date(now).toISOString(),
+    expiresAt: now + ttlMs,
     files: [
       ...(existing ? existing.files : []),
       ...validParsed.map(p => ({
         fileName: p.fileName,
         bankLabel: p.bankLabel,
-        txCount: (p.expenseTxs?.length || 0) + (p.incomeTxs?.length || 0) + (p.savingsSummary?.rowCount || 0)
+        txCount:
+          (p.expenseTxs?.length || 0) +
+          (p.incomeTxs?.length || 0) +
+          (p.savingsSummary?.rowCount || 0)
       }))
     ],
     parsed: mergedParsed,
     report
   };
 
-  sessions.set(sessionId, sessionRecord);
-  persistSessionIfConfigured(sessionRecord);
+  sessions.set(storageKey, sessionRecord);
+  persistSessionIfConfigured(sessionRecord, scope);
 
   return {
     ok: true,
-    sessionId,
+    sessionId: publicSessionId,
+    expiresInSeconds,
     parsed: mergedParsed,
     report
   };
 }
 
-export function getActiveSessionOrSample(sessionId = 'default'): {
+export function getActiveSessionOrSample(
+  sessionId?: string,
+  scope: SessionScopeOptions = {}
+): {
   isSample: boolean;
   sessionId: string;
   parsed: ParsedCSVResult | null;
   report: AnalysisReport;
 } {
-  const session = loadSessionIfPersisted(sessionId);
-  if (session) {
-    return {
-      isSample: false,
-      sessionId,
-      parsed: session.parsed,
-      report: session.report
-    };
+  const lookupKey = resolveLookupKey(sessionId, scope);
+  if (lookupKey) {
+    const session = loadSessionInternal(lookupKey, scope);
+    if (session) {
+      return {
+        isSample: false,
+        sessionId: session.publicSessionId,
+        parsed: session.parsed,
+        report: session.report
+      };
+    }
   }
+
   return {
     isSample: true,
-    sessionId,
+    sessionId: 'sample',
     parsed: null,
     report: buildSampleAnalysisReport()
   };
 }
 
-export function querySessionTransactions(filter: TransactionQueryFilter = {}): {
+export function querySessionTransactions(
+  filter: TransactionQueryFilter = {},
+  scope: SessionScopeOptions = {}
+): {
   hasImportedSession: boolean;
   sessionId: string;
   totalMatched: number;
   totalAmountEur: number;
   transactions: NormalizedLedgerRow[];
 } {
-  const sessionId = (filter.sessionId || 'default').trim() || 'default';
-  const session = loadSessionIfPersisted(sessionId);
+  const lookupKey = resolveLookupKey(filter.sessionId, scope);
+  const displayId = scope.requireOpaqueToken
+    ? (isValidOpaqueSessionToken(filter.sessionId) ? filter.sessionId!.trim() : 'none')
+    : sanitizeClientLabel(filter.sessionId);
+
+  if (!lookupKey) {
+    return {
+      hasImportedSession: false,
+      sessionId: displayId,
+      totalMatched: 0,
+      totalAmountEur: 0,
+      transactions: []
+    };
+  }
+
+  const session = loadSessionInternal(lookupKey, scope);
   if (!session) {
     return {
       hasImportedSession: false,
-      sessionId,
+      sessionId: displayId,
       totalMatched: 0,
       totalAmountEur: 0,
       transactions: []
@@ -289,16 +494,22 @@ export function querySessionTransactions(filter: TransactionQueryFilter = {}): {
 
   return {
     hasImportedSession: true,
-    sessionId,
+    sessionId: session.publicSessionId,
     totalMatched: matched.length,
     totalAmountEur,
     transactions: matched.slice(0, limit)
   };
 }
 
-export function clearStatementSession(sessionId = 'default'): boolean {
-  const existed = sessions.delete(sessionId);
-  const filePath = getOptionalPersistenceFile(sessionId);
+export function clearStatementSession(
+  sessionId?: string,
+  scope: SessionScopeOptions = {}
+): boolean {
+  const lookupKey = resolveLookupKey(sessionId, scope);
+  if (!lookupKey) return false;
+
+  const existed = sessions.delete(lookupKey);
+  const filePath = getOptionalPersistenceFile(lookupKey, scope);
   if (filePath && fs.existsSync(filePath)) {
     try {
       fs.unlinkSync(filePath);
@@ -309,3 +520,17 @@ export function clearStatementSession(sessionId = 'default'): boolean {
   return existed;
 }
 
+/**
+ * Purges all sessions belonging to a disconnected MCP transport namespace so memory is freed immediately.
+ */
+export function clearNamespaceSessions(namespace: string): number {
+  const prefix = `ns:${namespace}:`;
+  let removed = 0;
+  for (const key of Array.from(sessions.keys())) {
+    if (key.startsWith(prefix)) {
+      sessions.delete(key);
+      removed++;
+    }
+  }
+  return removed;
+}

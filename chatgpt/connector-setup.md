@@ -1,36 +1,31 @@
-# Connecting Broc to ChatGPT & OpenAI Codex
+# Connecting Broc to ChatGPT & OpenAI (Post-Custom-GPT Guide)
 
-Broc supports **all three** OpenAI integration surfaces out of the box:
+> **Note (Nov 2026)**: OpenAI disabled new Custom GPT creation in late October 2026 (retiring legacy Custom GPTs on Dec 11, 2026) in favour of **Zero-Install Web Skills**, **MCP Connectors**, and the **Unified OpenAI Apps/Plugins Directory**. `broc-mcp` supports all of them natively.
 
 ---
 
-## Option 1: ChatGPT MCP App / Connector (Recommended — Includes Interactive Inline Widgets!)
-ChatGPT's Apps SDK natively renders Clara's **Spending Dashboard**, **Sankey Cash Flow Map**, and Clive's **Price Comparison Cards** inline via `/mcp`.
+## Option 1: Instant Zero-Install Launch Link (Works for Any ChatGPT User Today — Zero Setup)
+Once deployed to Cloud Run, open `https://<YOUR-CLOUD-RUN-URL>/launch` and click **Open in ChatGPT** (or share that link directly on `broc.fi`).
+- It opens `chatgpt.com` pre-loaded with your live `https://<YOUR-CLOUD-RUN-URL>/skill.md`.
+- The user simply attaches their bank `.csv` in the chat window; ChatGPT reads `/skill.md` and runs Clara's deterministic Python CSV auditor + Clive's Irish tariff benchmarks on the spot — **nothing to install or configure**.
 
-1. Deploy `broc-mcp` to Google Cloud Run (e.g. `https://broc-mcp-xxxxx.ew.a.run.app`).
-2. In ChatGPT, open **Settings → Apps & Connectors → Create / Add Custom MCP Server** (Developer Mode).
+---
+
+## Option 2: Connect Your Remote MCP Server in ChatGPT (Inline Interactive Dashboards)
+1. Open `https://chatgpt.com` → click your **Profile icon (bottom-left) → Settings → Apps & Connectors**.
+2. Turn on **Developer Mode** (under Advanced, if not already enabled) and click **Create / Add Custom MCP Server**.
 3. Enter:
    - **Name**: `Broc (Clara & Clive)`
    - **MCP Server URL**: `https://<YOUR-CLOUD-RUN-URL>/mcp`
-   - **Authentication**: `None` (self-contained public/session engine)
-4. Save and refresh tools. All 10 tools and interactive `text/html+skybridge` widgets (`ui://broc-skybridge/*`) will appear automatically.
+   - **Authentication**: `None`
+4. ChatGPT discovers all 10 tools and renders Clara's **Spending Dashboard**, **Sankey Cash Flow Map**, and Clive's **Price Comparison Cards** inline via `ui://broc-skybridge/*`.
 
 ---
 
-## Option 2: OpenAI Codex Plugin (`.codex-plugin/plugin.json`)
-This repository is a valid Codex plugin container:
-- Manifest: `.codex-plugin/plugin.json`
-- Skills: `./skills/*` (`clara-csv-analyst`, `clive-price-strategist`, `broc-knowledge-and-blog`)
-- Local stdio MCP config: `./.codex-mcp.json`
+## Option 3: Publish Publicly to the OpenAI Plugins / Apps Directory
+To make Broc searchable by all ChatGPT users in OpenAI's directory (the replacement for the GPT Store):
+1. Deploy `broc-mcp` to Cloud Run (`https://<YOUR-CLOUD-RUN-URL>`).
+2. Package a submission `.zip` containing `plugin.json`, `mcp.json` pointing to `https://<YOUR-CLOUD-RUN-URL>/mcp`, and the `./skills` folder.
+3. Log into `https://platform.openai.com` → **Apps / Plugins** → **Upload new plugin** and submit the `.zip` for directory listing.
 
-Build once (`npm install && npm run build`), then install or point Codex at `/Users/ruairi/broc-mcp`.
-
----
-
-## Option 3: Custom GPT with OpenAPI 3.1 Actions (GPT Store)
-1. In ChatGPT, go to **Explore GPTs → Create → Configure**.
-2. Copy the system prompt from `chatgpt/custom-gpt-instructions.md` into **Instructions**.
-3. Click **Create new action → Import from URL** and enter:
-   `https://<YOUR-CLOUD-RUN-URL>/openapi.json`
-4. Set **Privacy Policy URL** to `https://broc.fi/privacy` and publish!
-
+*(OpenAPI 3.1 REST endpoints at `/openapi.json` with `openaiFileIdRefs` also remain live for any OpenAPI-compatible agent platforms such as LibreChat, Open WebUI, Dify, or Relevance AI.)*

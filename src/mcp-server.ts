@@ -11,8 +11,11 @@ import {
   ingestCSVStatements,
   getActiveSessionOrSample,
   querySessionTransactions,
-  clearStatementSession
+  clearStatementSession,
+  generateConnectionNamespace,
+  SessionScopeOptions
 } from './engines/session-store.js';
+import { resolveChatCsvInputs } from './engines/csv-fetcher.js';
 import {
   comparePrices,
   listPriceCompareCategories,
@@ -20,6 +23,7 @@ import {
 } from './engines/price-compare.js';
 import { listBrocBlogPosts, getBrocBlogPost } from './engines/blog-service.js';
 import { getBrocDocs, DOC_SECTIONS, LLMS_TXT } from './engines/docs-service.js';
+import { BROC_PURPOSE_SUMMARY_MD } from './engines/universal-skill.js';
 import {
   SPENDING_DASHBOARD_URI,
   buildSpendingDashboardHtml
@@ -50,8 +54,19 @@ export function formatReportMarkdown(report: AnalysisReport, sessionId = 'defaul
       : []),
     `- **50 / 30 / 20 Split**: **${report.needsPct}%** Needs · **${report.wantsPct}%** Wants · **${report.savingsPct}%** Savings`,
     `- **Estimated Savings Potential**: **+${formatMoneyInt(report.totalMonthlySavings, sym)}/mo (~${formatMoneyInt(report.totalAnnualSavings, sym)}/yr)**`,
-    ...(report.isSample ? [] : [`- **Local Session ID**: \`${sessionId}\` (ready for \`query_imported_transactions\` & \`get_cash_flow_sankey\`)`])
+    ...(report.isSample
+      ? []
+      : [
+          `- **Isolated Session ID**: \`${sessionId}\` (ephemeral in-memory session ready for \`query_imported_transactions\`, \`get_cash_flow_sankey\`, or \`clear_statement_session\`)`
+        ])
   ];
+
+  if (report.isShortPeriod && !report.isSample) {
+    lines.push(
+      '',
+      `> **Short Statement Window (${report.durationLabel})**: Figures are normalized to monthly (\`/mo\`) pace. Sharing 1+ full months of CSV data improves recurring bill accuracy.`
+    );
+  }
 
   if (report.extraordinaryItems && report.extraordinaryItems.length > 0) {
     lines.push(
@@ -75,26 +90,41 @@ export function formatReportMarkdown(report: AnalysisReport, sessionId = 'defaul
   );
 
   if (report.opportunities.length > 0) {
-    lines.push('', '### Ranked Savings Opportunities');
+    lines.push('', "### Clara & Clive's Ranked Savings Opportunities");
     for (const opp of report.opportunities) {
       lines.push(
-        `- **${opp.title}** (**+${formatMoneyInt(opp.monthlySavings, sym)}/mo · ~${formatMoneyInt(opp.annualSavings, sym)}/yr**): ${opp.description}`
+        `- **${opp.title}** (**+${formatMoneyInt(opp.monthlySavings, sym)}/mo · ~${formatMoneyInt(opp.annualSavings, sym)}/yr**): ${opp.description}${opp.suggestedAction ? ` *(Next step: \`${opp.suggestedAction}\`)*` : ''}`
       );
     }
   }
 
+  lines.push('', '---', '', BROC_PURPOSE_SUMMARY_MD);
+
   return lines.join('\n');
 }
 
-export function createBrocMcpServer(): McpServer {
+export interface CreateBrocMcpServerOptions {
+  /**
+   * Cryptographic per-connection namespace ensuring sessions created on one MCP connection
+   * can never be read, overwritten, or cleared by any other user/connection.
+   */
+  connectionNamespace?: string;
+}
+
+export function createBrocMcpServer(options: CreateBrocMcpServerOptions = {}): McpServer {
+  const connectionNamespace = options.connectionNamespace || generateConnectionNamespace();
+  const sessionScope: SessionScopeOptions = { namespace: connectionNamespace };
+
   const server = new McpServer(
     {
       name: 'broc-financial-mcp',
-      version: '1.0.0'
+      version: '1.1.0'
     },
     {
       instructions:
-        'Broc AI Financial Assistant (Clara & Clive). Use analyze_bank_csv or get_cash_flow_sankey to audit bank CSV statements locally, compare_prices for Irish broadband/energy/mobile/savings/insurance/streaming deals, list_blog_posts/get_blog_post for Broc Blog articles, and get_broc_docs for Broc product, pricing, security, and legal info.'
+        'Broc AI Financial Assistant ("Where financial noise becomes peace" — broc.fi), featuring Clara (Personal Financial Analyst) and Clive (Financial Strategist & Negotiator). ' +
+        'When a user attaches, pastes, or links a bank CSV in chat, pass its content (`csvText`, `csvBase64`, `csvUrl`, or local `filePath`) to `analyze_bank_csv` (if a file is very large in a sandbox, you may pass multiple chunks with `appendToExistingSession: true` or keep Date/Description/Amount/Currency/Balance columns). ' +
+        'Use `get_cash_flow_sankey` and `query_imported_transactions` for follow-up analysis, `compare_prices` for Clive’s Irish broadband/energy/mobile/savings/insurance/streaming comparisons, and `get_broc_docs` / `list_blog_posts` to explain Broc’s mission, read-only Open Banking (Yapily), and Free (€0/wk) vs Standard (€1.15/wk) plans.'
     }
   );
 
@@ -224,12 +254,20 @@ export function createBrocMcpServer(): McpServer {
     {
       title: 'Analyze Bank Statement CSV (Clara)',
       description:
-        'Parses and audits one or more bank CSV statements locally (supports Revolut, Revolut Savings, AIB Current/Savings/Credit Card, Bank of Ireland, PTSB, N26, Bunq, Monzo, Nationwide, and generic CSVs). Strips own-account transfers, nets refunds and split-bill reimbursements, computes 50/30/20 splits, audits overlapping subscriptions & savings tier cliffs, generates ranked EUR savings opportunities, and renders Clara’s interactive dashboard.',
+        'Parses and audits one or more bank CSV statements shared in the chat window (supports Revolut, Revolut Savings, AIB Current/Savings/Credit Card, Bank of Ireland, PTSB, N26, Bunq, Monzo, Nationwide, and generic CSVs). Accepts raw `csvText`, base64 `csvBase64`, an HTTPS `csvUrl`, `csvFiles`, or local `filePath` (stdio). Strips own-account transfers, nets refunds, computes 50/30/20 splits, audits overlapping subscriptions & savings tier cliffs, generates ranked EUR savings levers for Clive, and explains how Broc helps.',
       inputSchema: {
         csvText: z
           .string()
           .optional()
-          .describe('Raw CSV text content of a bank statement. Provide either csvText, filePath (local stdio), or csvFiles.'),
+          .describe('Raw CSV text content from a bank statement attached or pasted in chat.'),
+        csvBase64: z
+          .string()
+          .optional()
+          .describe('Optional base64-encoded CSV file bytes (handles UTF-8, UTF-16, and Windows-1252 bank exports).'),
+        csvUrl: z
+          .string()
+          .optional()
+          .describe('Optional HTTPS URL to a CSV attachment or signed download link.'),
         fileName: z
           .string()
           .optional()
@@ -237,12 +275,14 @@ export function createBrocMcpServer(): McpServer {
         filePath: z
           .string()
           .optional()
-          .describe('Optional local filesystem path to a CSV file (for local stdio mode in Claude Desktop / Claude Code / Codex).'),
+          .describe('Optional local filesystem path to a CSV file (for local stdio mode only).'),
         csvFiles: z
           .array(
             z.object({
               fileName: z.string().optional(),
               csvText: z.string().optional(),
+              csvBase64: z.string().optional(),
+              csvUrl: z.string().optional(),
               filePath: z.string().optional()
             })
           )
@@ -251,11 +291,11 @@ export function createBrocMcpServer(): McpServer {
         sessionId: z
           .string()
           .optional()
-          .describe('Optional local session identifier (defaults to "default") so you can run follow-up ledger queries or Sankey diagrams.'),
+          .describe('Optional label within your isolated connection session (defaults to "default") for follow-up ledger queries or Sankey diagrams.'),
         appendToExistingSession: z
           .boolean()
           .optional()
-          .describe('Set true to merge this CSV into statements already loaded in sessionId instead of replacing it.')
+          .describe('Set true to merge this CSV (or CSV chunk) into statements already loaded in your session instead of replacing it.')
       },
       annotations: {
         readOnlyHint: false,
@@ -265,30 +305,30 @@ export function createBrocMcpServer(): McpServer {
       _meta: spendingWidgetMeta
     },
     async args => {
-      const filesToIngest =
-        args.csvFiles && args.csvFiles.length > 0
-          ? args.csvFiles
-          : args.csvText || args.filePath
-            ? [{ fileName: args.fileName, csvText: args.csvText, filePath: args.filePath }]
-            : [];
+      const resolved = await resolveChatCsvInputs({
+        csvText: args.csvText,
+        csvBase64: args.csvBase64,
+        csvUrl: args.csvUrl,
+        fileName: args.fileName,
+        filePath: args.filePath,
+        csvFiles: args.csvFiles
+      });
 
-      if (filesToIngest.length === 0) {
+      if (!resolved.ok) {
         return {
           isError: true,
-          content: [
-            {
-              type: 'text',
-              text: 'Please provide `csvText` (the pasted/uploaded CSV content), `filePath` (when running locally), or `csvFiles`. To preview with sample data, call `get_sample_spending_analysis`.'
-            }
-          ]
+          content: [{ type: 'text', text: resolved.errorMessage }]
         };
       }
 
-      const result = ingestCSVStatements({
-        sessionId: args.sessionId,
-        csvFiles: filesToIngest,
-        appendToExistingSession: args.appendToExistingSession
-      });
+      const result = ingestCSVStatements(
+        {
+          sessionId: args.sessionId,
+          csvFiles: resolved.items,
+          appendToExistingSession: args.appendToExistingSession
+        },
+        sessionScope
+      );
 
       if (!result.ok || !result.report) {
         return {
@@ -307,6 +347,7 @@ export function createBrocMcpServer(): McpServer {
         content: [{ type: 'text', text: md }],
         structuredContent: {
           sessionId: result.sessionId,
+          expiresInSeconds: result.expiresInSeconds,
           report: result.report
         },
         _meta: spendingWidgetMeta
@@ -319,7 +360,7 @@ export function createBrocMcpServer(): McpServer {
     {
       title: 'Get Sample Spending & Savings Audit (Clara)',
       description:
-        'Returns Clara’s realistic sample Irish household bank statement audit (Revolut EUR statement with category drilldowns, 50/30/20 split, overlapping streaming audit, and €2,880/yr in savings levers) plus interactive dashboard widget.',
+        'Returns Clara’s realistic sample Irish household bank statement audit (Revolut EUR statement with category drilldowns, 50/30/20 split, overlapping streaming audit, and €2,880/yr in savings levers) plus an explanation of Broc’s purpose and interactive dashboard widget.',
       inputSchema: {},
       annotations: {
         readOnlyHint: true,
@@ -350,17 +391,19 @@ export function createBrocMcpServer(): McpServer {
     {
       title: 'Generate Sankey Cash Flow Map (Clara)',
       description:
-        'Generates a normalized monthly Sankey Cash Flow diagram (Income Sources -> Account Hub -> Expense Categories & Net Surplus) from an imported CSV session, pasted csvText, or sample household data, including an interactive Sankey widget.',
+        'Generates a normalized monthly Sankey Cash Flow diagram (Income Sources -> Account Hub -> Expense Categories & Net Surplus) from your isolated CSV session, a CSV shared in chat, or sample household data, including an interactive Sankey widget.',
       inputSchema: {
         sessionId: z
           .string()
           .optional()
-          .describe('Session ID from a previous analyze_bank_csv call (defaults to "default"; falls back to sample data if empty unless csvText is given).'),
+          .describe('Session ID from a previous analyze_bank_csv call on this connection (defaults to "default"; falls back to sample data if none loaded).'),
         csvText: z
           .string()
           .optional()
           .describe('Optional raw CSV statement text if analyzing directly without calling analyze_bank_csv first.'),
-        fileName: z.string().optional().describe('Optional filename hint when passing csvText.')
+        csvBase64: z.string().optional().describe('Optional base64-encoded CSV file content.'),
+        csvUrl: z.string().optional().describe('Optional HTTPS URL to a CSV attachment.'),
+        fileName: z.string().optional().describe('Optional filename hint when passing CSV data directly.')
       },
       annotations: {
         readOnlyHint: true,
@@ -370,11 +413,26 @@ export function createBrocMcpServer(): McpServer {
       _meta: sankeyWidgetMeta
     },
     async args => {
-      if (args.csvText) {
-        const ingested = ingestCSVStatements({
-          sessionId: args.sessionId,
-          csvFiles: [{ fileName: args.fileName || 'statement.csv', csvText: args.csvText }]
+      if (args.csvText || args.csvBase64 || args.csvUrl) {
+        const resolved = await resolveChatCsvInputs({
+          csvText: args.csvText,
+          csvBase64: args.csvBase64,
+          csvUrl: args.csvUrl,
+          fileName: args.fileName
         });
+        if (!resolved.ok) {
+          return {
+            isError: true,
+            content: [{ type: 'text', text: resolved.errorMessage }]
+          };
+        }
+        const ingested = ingestCSVStatements(
+          {
+            sessionId: args.sessionId,
+            csvFiles: resolved.items
+          },
+          sessionScope
+        );
         if (!ingested.ok || !ingested.report) {
           return {
             isError: true,
@@ -383,16 +441,16 @@ export function createBrocMcpServer(): McpServer {
         }
         const sankey = buildSankeyCashFlow(ingested.report, ingested.parsed);
         return {
-          content: [{ type: 'text', text: sankey.markdownSummary }],
+          content: [{ type: 'text', text: `${sankey.markdownSummary}\n\n---\n\n${BROC_PURPOSE_SUMMARY_MD}` }],
           structuredContent: { sessionId: ingested.sessionId, isSample: false, sankey },
           _meta: sankeyWidgetMeta
         };
       }
 
-      const active = getActiveSessionOrSample(args.sessionId || 'default');
+      const active = getActiveSessionOrSample(args.sessionId || 'default', sessionScope);
       const sankey = buildSankeyCashFlow(active.report, active.parsed);
       return {
-        content: [{ type: 'text', text: sankey.markdownSummary }],
+        content: [{ type: 'text', text: `${sankey.markdownSummary}\n\n---\n\n${BROC_PURPOSE_SUMMARY_MD}` }],
         structuredContent: {
           sessionId: active.sessionId,
           isSample: active.isSample,
@@ -408,9 +466,9 @@ export function createBrocMcpServer(): McpServer {
     {
       title: 'Search & Filter Imported CSV Transactions',
       description:
-        'Queries individual cleaned transactions from a locally imported bank CSV session by category (e.g. dining, utilities, subscriptions, groceries), merchant name, free-text search, amount range, or ISO date range.',
+        'Queries individual cleaned transactions from your isolated bank CSV session by category (e.g. dining, utilities, subscriptions, groceries), merchant name, free-text search, amount range, or ISO date range.',
       inputSchema: {
-        sessionId: z.string().optional().describe('Session ID (defaults to "default").'),
+        sessionId: z.string().optional().describe('Session ID within your connection (defaults to "default").'),
         type: z.enum(['expense', 'income', 'all']).optional().describe('Filter by expense, income, or all (default).'),
         category: z.string().optional().describe('Category key or name (e.g. "dining", "utilities", "subscriptions", "groceries", "shopping").'),
         merchant: z.string().optional().describe('Merchant substring filter (e.g. "Deliveroo", "Tesco", "Electric Ireland").'),
@@ -428,13 +486,13 @@ export function createBrocMcpServer(): McpServer {
       }
     },
     async args => {
-      const res = querySessionTransactions(args);
+      const res = querySessionTransactions(args, sessionScope);
       if (!res.hasImportedSession) {
         return {
           content: [
             {
               type: 'text',
-              text: `No CSV statement is currently loaded in session \`${res.sessionId}\`. Call \`analyze_bank_csv\` with a bank CSV first.`
+              text: `No CSV statement is currently loaded in session \`${res.sessionId}\` for this connection. Call \`analyze_bank_csv\` with a bank CSV first.`
             }
           ],
           structuredContent: res
@@ -462,8 +520,8 @@ export function createBrocMcpServer(): McpServer {
   server.registerTool(
     'clear_statement_session',
     {
-      title: 'Clear Local CSV Statement Session',
-      description: 'Deletes locally cached CSV transactions and audit state for a given sessionId from memory/disk.',
+      title: 'Clear CSV Statement Session',
+      description: 'Immediately wipes cached CSV transactions and audit state for your session from memory.',
       inputSchema: {
         sessionId: z.string().optional().describe('Session ID to clear (defaults to "default").')
       },
@@ -475,13 +533,13 @@ export function createBrocMcpServer(): McpServer {
     },
     async ({ sessionId }) => {
       const id = sessionId || 'default';
-      const cleared = clearStatementSession(id);
+      const cleared = clearStatementSession(id, sessionScope);
       return {
         content: [
           {
             type: 'text',
             text: cleared
-              ? `Cleared local statement session \`${id}\`.`
+              ? `Cleared statement session \`${id}\` from memory.`
               : `No active statement session found for \`${id}\`.`
           }
         ],
@@ -555,7 +613,7 @@ export function createBrocMcpServer(): McpServer {
       });
 
       const tipsMd = comparison.switchingTips.map(t => `- ${t}`).join('\n');
-      const fullMd = `${comparison.markdownReport}\n\n#### Clive's Switching Checklist\n${tipsMd}`;
+      const fullMd = `${comparison.markdownReport}\n\n#### Clive's Switching Checklist\n${tipsMd}\n\n---\n\n${BROC_PURPOSE_SUMMARY_MD}`;
 
       return {
         content: [{ type: 'text', text: fullMd }],
@@ -673,13 +731,13 @@ export function createBrocMcpServer(): McpServer {
     {
       title: 'Search & Read Broc Documentation',
       description:
-        'Retrieves official Broc documentation on product capabilities, Clara & Clive AI personas, Free vs Standard (€1.15/wk) pricing, Open Banking security (Yapily) & EU GDPR privacy policy, Terms of Service, Financial Disclaimer, founders, and official links.',
+        'Retrieves official Broc documentation explaining Broc’s purpose ("Where financial noise becomes peace"), Clara & Clive AI personas, Free (€0/wk) vs Standard (€1.15/wk) pricing, Open Banking security (Yapily) & EU GDPR privacy policy, Terms of Service, Financial Disclaimer, founders, and official links.',
       inputSchema: {
         topic: z
           .string()
           .optional()
           .describe(
-            'Topic ID or search query: "overview", "ai-team", "pricing", "security-gdpr", "terms-disclaimer", "team-links", "llms-full", "all", or any free-text question (e.g. "refund policy", "Yapily", "who founded Broc").'
+            'Topic ID or search query: "overview", "ai-team", "pricing", "security-gdpr", "terms-disclaimer", "team-links", "llms-full", "all", or any free-text question (e.g. "what is Broc", "refund policy", "Yapily", "who founded Broc").'
           )
       },
       annotations: {
@@ -717,7 +775,7 @@ export function createBrocMcpServer(): McpServer {
           role: 'user',
           content: {
             type: 'text',
-            text: `Act as Clara, Broc's Personal Financial Analyst. Audit my bank statement CSV (or run get_sample_spending_analysis if I haven't uploaded one yet), generate my Sankey Cash Flow map via get_cash_flow_sankey, explain my 50/30/20 Needs/Wants/Savings split in plain Irish-friendly EUR terms, and highlight my top 3 savings opportunities${focusArea ? ` with special focus on: ${focusArea}` : ''}.`
+            text: `Act as Clara, Broc's Personal Financial Analyst. Audit my bank statement CSV (or run get_sample_spending_analysis if I haven't uploaded one yet), generate my Sankey Cash Flow map via get_cash_flow_sankey, explain my 50/30/20 Needs/Wants/Savings split in plain Irish-friendly EUR terms, highlight my top 3 savings opportunities${focusArea ? ` with special focus on: ${focusArea}` : ''}, and briefly explain how Broc (Clara & Clive) helps manage this ongoing.`
           }
         }
       ]
@@ -740,7 +798,7 @@ export function createBrocMcpServer(): McpServer {
           role: 'user',
           content: {
             type: 'text',
-            text: `Act as Clive, Broc's Financial Strategist & Negotiator. Use compare_prices to benchmark Irish offers for "${billType}"${currentMonthlySpend ? ` against my current spend of €${currentMonthlySpend}/mo` : ''}. Present the Top Pick, exact Year-1 euro savings, post-contract rate watchouts, and a step-by-step switching checklist.`
+            text: `Act as Clive, Broc's Financial Strategist & Negotiator. Use compare_prices to benchmark Irish offers for "${billType}"${currentMonthlySpend ? ` against my current spend of €${currentMonthlySpend}/mo` : ''}. Present the Top Pick, exact Year-1 euro savings, post-contract rate watchouts, a step-by-step switching checklist, and how Broc automates bill monitoring.`
           }
         }
       ]
@@ -753,4 +811,3 @@ export function createBrocMcpServer(): McpServer {
 function PRICE_COMPARE_URI_CONST(): string {
   return PRICE_COMPARE_WIDGET_URI;
 }
-

@@ -1,6 +1,6 @@
 {
   "name": "@broc-fi/broc-mcp",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Broc MCP Server & Claude / ChatGPT Plugin — Multi-Bank CSV Analyzer, Sankey Cash Flow, Irish Price Compare, Blog & Docs",
   "type": "module",
   "bin": {
@@ -16,10 +16,10 @@
     "test": "npm run build && tsx tests/verify-all.ts"
   },
   "dependencies": {
-    "@modelcontextprotocol/sdk": "^1.17.0",
+    "@modelcontextprotocol/sdk": "^1.32.2",
     "cors": "^2.8.5",
     "express": "^4.21.2",
-    "zod": "^3.24.2"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/cors": "^2.8.17",

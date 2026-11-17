@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
-import express, { Request, Response } from 'express';
+import express, { Request, Response, NextFunction } from 'express';
 import cors from 'cors';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { SSEServerTransport } from '@modelcontextprotocol/sdk/server/sse.js';
@@ -11,8 +11,12 @@ import { buildSankeyCashFlow } from './engines/sankey-builder.js';
 import {
   ingestCSVStatements,
   getActiveSessionOrSample,
-  querySessionTransactions
+  querySessionTransactions,
+  clearStatementSession,
+  clearNamespaceSessions,
+  generateConnectionNamespace
 } from './engines/session-store.js';
+import { resolveChatCsvInputs } from './engines/csv-fetcher.js';
 import {
   comparePrices,
   listPriceCompareCategories,
@@ -20,9 +24,25 @@ import {
 } from './engines/price-compare.js';
 import { listBrocBlogPosts, getBrocBlogPost } from './engines/blog-service.js';
 import { getBrocDocs, LLMS_TXT, LLMS_FULL_TXT } from './engines/docs-service.js';
+import {
+  buildUniversalSkillMarkdown,
+  buildUniversalLaunchHtml,
+  CLARA_PORTABLE_PYTHON_SCRIPT,
+  BROC_PURPOSE_SUMMARY_MD
+} from './engines/universal-skill.js';
 import { buildSpendingDashboardHtml } from './widgets/spending-dashboard.js';
 import { buildSankeyWidgetHtml } from './widgets/sankey-widget.js';
 import { buildPriceCompareWidgetHtml } from './widgets/price-compare-widget.js';
+
+function resolvePublicBaseUrl(req: Request): string {
+  if (process.env.PUBLIC_BASE_URL) {
+    return process.env.PUBLIC_BASE_URL.replace(/\/+$/, '');
+  }
+  const protoHeader = req.headers['x-forwarded-proto'];
+  const rawProto = Array.isArray(protoHeader) ? protoHeader[0] : protoHeader;
+  const proto = (rawProto?.split(',')[0]?.trim() || req.protocol || 'http').replace(/[^a-z]/gi, '');
+  return `${proto}://${req.get('host')}`;
+}
 
 export function createBrocHttpApp() {
   // Never allow arbitrary server filesystem reads on the remote HTTP server by default
@@ -31,31 +51,69 @@ export function createBrocHttpApp() {
   }
 
   const app = express();
+  app.disable('x-powered-by');
+
   app.use(
     cors({
       origin: '*',
       exposedHeaders: ['Mcp-Session-Id']
     })
   );
-  app.use(express.json({ limit: '15mb' }));
 
-  // ─── Health & Discovery ──────────────────────────────────────────────────
+  // Baseline security & privacy headers (never cache user statement data or leak session tokens in Referer)
+  app.use((_req: Request, res: Response, next: NextFunction) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'no-referrer');
+    next();
+  });
+
+  app.use(express.json({ limit: '15mb' }));
+  app.use(express.text({ type: ['text/csv', 'text/plain', 'application/csv'], limit: '15mb' }));
+
+  const noStore = (_req: Request, res: Response, next: NextFunction) => {
+    res.setHeader('Cache-Control', 'no-store, private, max-age=0');
+    next();
+  };
+
+  // ─── Health & Multi-LLM Discovery ────────────────────────────────────────
   app.get('/health', (_req: Request, res: Response) => {
     res.json({
       status: 'ok',
       service: 'broc-financial-mcp',
-      version: '1.0.0',
-      capabilities: ['csv-analyzer', 'sankey-cashflow', 'price-compare', 'blog', 'docs', 'mcp-apps-ui']
+      version: '1.1.0',
+      security: {
+        sessionIsolation: 'per-connection-namespace + 128-bit-opaque-rest-tokens',
+        localFileReadDisabled: process.env.BROC_DISABLE_LOCAL_FILE_READ === '1'
+      },
+      capabilities: [
+        'csv-analyzer',
+        'openai-file-id-refs',
+        'sankey-cashflow',
+        'price-compare',
+        'zero-install-skill-md',
+        'blog',
+        'docs',
+        'mcp-apps-ui'
+      ]
     });
   });
 
   app.get('/', (req: Request, res: Response) => {
-    const proto = (req.headers['x-forwarded-proto'] as string) || req.protocol || 'http';
-    const base = `${proto}://${req.get('host')}`;
+    const base = resolvePublicBaseUrl(req);
+    const accept = String(req.headers.accept || '');
+    if (req.query.format !== 'json' && accept.includes('text/html') && !accept.includes('application/json')) {
+      res.type('text/html; charset=utf-8').send(buildUniversalLaunchHtml(base));
+      return;
+    }
+
     res.json({
-      name: 'Broc MCP & AI Plugin Server (Clara & Clive)',
+      name: 'Broc MCP & Universal AI Chat Server (Clara & Clive)',
       tagline: 'Where financial noise becomes peace.',
+      version: '1.1.0',
       endpoints: {
+        launchPadHtml: `${base}/launch`,
+        universalZeroInstallSkill: `${base}/skill.md`,
+        portablePythonAuditor: `${base}/clara-audit.py`,
         mcpStreamableHttp: `${base}/mcp`,
         mcpLegacySse: `${base}/sse`,
         openApiSpec: `${base}/openapi.json`,
@@ -71,7 +129,21 @@ export function createBrocHttpApp() {
     });
   });
 
-  app.get('/llms.txt', (_req: Request, res: Response) => {
+  app.get('/launch', (req: Request, res: Response) => {
+    const base = resolvePublicBaseUrl(req);
+    res.type('text/html; charset=utf-8').send(buildUniversalLaunchHtml(base));
+  });
+
+  app.get(['/skill.md', '/ai.md'], (req: Request, res: Response) => {
+    const base = resolvePublicBaseUrl(req);
+    res.type('text/markdown; charset=utf-8').send(buildUniversalSkillMarkdown(base));
+  });
+
+  app.get('/clara-audit.py', (_req: Request, res: Response) => {
+    res.type('text/x-python; charset=utf-8').send(CLARA_PORTABLE_PYTHON_SCRIPT);
+  });
+
+  app.get(['/llms.txt', '/.well-known/llms.txt'], (_req: Request, res: Response) => {
     res.type('text/plain; charset=utf-8').send(LLMS_TXT);
   });
 
@@ -80,22 +152,37 @@ export function createBrocHttpApp() {
   });
 
   app.get('/openapi.json', (req: Request, res: Response) => {
-    const proto = (req.headers['x-forwarded-proto'] as string) || req.protocol || 'http';
-    const base = process.env.PUBLIC_BASE_URL || `${proto}://${req.get('host')}`;
+    const base = resolvePublicBaseUrl(req);
     res.json(buildOpenApiSpec(base));
   });
 
+  app.get('/.well-known/mcp.json', (req: Request, res: Response) => {
+    const base = resolvePublicBaseUrl(req);
+    res.json({
+      name: 'broc-financial-mcp',
+      title: 'Broc (Clara & Clive)',
+      version: '1.1.0',
+      description:
+        'Audit bank CSV statements, map Sankey cash flows, compare Irish broadband/energy/mobile/savings deals, and learn how Broc eliminates financial noise.',
+      homepage: 'https://broc.fi',
+      endpoints: {
+        streamableHttp: `${base}/mcp`,
+        sse: `${base}/sse`
+      },
+      authentication: { type: 'none' }
+    });
+  });
+
   app.get('/.well-known/ai-plugin.json', (req: Request, res: Response) => {
-    const proto = (req.headers['x-forwarded-proto'] as string) || req.protocol || 'http';
-    const base = process.env.PUBLIC_BASE_URL || `${proto}://${req.get('host')}`;
+    const base = resolvePublicBaseUrl(req);
     res.json({
       schema_version: 'v1',
       name_for_human: 'Broc (Clara & Clive)',
       name_for_model: 'broc_financial',
       description_for_human:
-        'Audit bank CSV statements, map Sankey cash flows, compare Irish broadband/energy/savings/mobile deals, and explore Broc guides.',
+        'Audit bank CSV statements, map Sankey cash flows, compare Irish broadband/energy/savings/mobile deals, and explore Broc.',
       description_for_model:
-        'Use Broc to parse bank CSV statements locally (Revolut, AIB, BOI, PTSB, N26, Bunq, Monzo), build Sankey cash flow maps, compare Irish utility/broadband/mobile/savings/streaming deals, read Broc Blog posts, and look up Broc product/pricing/GDPR docs.',
+        'Use Broc to parse bank CSV statements shared in chat (Revolut, AIB, BOI, PTSB, N26, Bunq, Monzo), build Sankey cash flow maps, compare Irish utility/broadband/mobile/savings/streaming deals, read Broc Blog posts, and explain Broc’s purpose, pricing, and Open Banking security.',
       auth: { type: 'none' },
       api: {
         type: 'openapi',
@@ -111,16 +198,18 @@ export function createBrocHttpApp() {
     });
   });
 
-  // ─── Interactive Widget Preview Routes ───────────────────────────────────
-  app.get('/widgets/spending-dashboard', (req: Request, res: Response) => {
-    const sessionId = (req.query.sessionId as string) || 'default';
-    const active = getActiveSessionOrSample(sessionId);
+  // ─── Interactive Widget Preview Routes (Require Opaque Token for Real Data) ─
+  const opaqueScope = { requireOpaqueToken: true } as const;
+
+  app.get('/widgets/spending-dashboard', noStore, (req: Request, res: Response) => {
+    const sessionId = req.query.sessionId as string | undefined;
+    const active = getActiveSessionOrSample(sessionId, opaqueScope);
     res.type('text/html; charset=utf-8').send(buildSpendingDashboardHtml({ report: active.report }));
   });
 
-  app.get('/widgets/sankey-cashflow', (req: Request, res: Response) => {
-    const sessionId = (req.query.sessionId as string) || 'default';
-    const active = getActiveSessionOrSample(sessionId);
+  app.get('/widgets/sankey-cashflow', noStore, (req: Request, res: Response) => {
+    const sessionId = req.query.sessionId as string | undefined;
+    const active = getActiveSessionOrSample(sessionId, opaqueScope);
     const sankey = buildSankeyCashFlow(active.report, active.parsed);
     res.type('text/html; charset=utf-8').send(buildSankeyWidgetHtml({ sankey }));
   });
@@ -131,25 +220,25 @@ export function createBrocHttpApp() {
     res.type('text/html; charset=utf-8').send(buildPriceCompareWidgetHtml({ comparison }));
   });
 
-  // ─── Streamable HTTP MCP Endpoint (/mcp) ─────────────────────────────────
-  // Supports both stateful session-based MCP clients AND stateless one-shot JSON-RPC requests
-  const httpTransports = new Map<string, StreamableHTTPServerTransport>();
+  // ─── Streamable HTTP MCP Endpoint (/mcp) with Per-Connection Isolation ───
+  const httpTransports = new Map<string, { transport: StreamableHTTPServerTransport; namespace: string }>();
 
-  app.all('/mcp', async (req: Request, res: Response) => {
+  app.all('/mcp', noStore, async (req: Request, res: Response) => {
     try {
       const sessionIdHeader = req.headers['mcp-session-id'] as string | undefined;
 
       if (sessionIdHeader && httpTransports.has(sessionIdHeader)) {
-        const existingTransport = httpTransports.get(sessionIdHeader)!;
-        await existingTransport.handleRequest(req, res, req.body);
+        const existing = httpTransports.get(sessionIdHeader)!;
+        await existing.transport.handleRequest(req, res, req.body);
         return;
       }
 
       if (req.method === 'POST' && !sessionIdHeader) {
+        const namespace = generateConnectionNamespace();
         const transport = new StreamableHTTPServerTransport({
           sessionIdGenerator: () => randomUUID(),
           onsessioninitialized: (sid: string) => {
-            httpTransports.set(sid, transport);
+            httpTransports.set(sid, { transport, namespace });
           }
         });
 
@@ -157,9 +246,10 @@ export function createBrocHttpApp() {
           if (transport.sessionId) {
             httpTransports.delete(transport.sessionId);
           }
+          clearNamespaceSessions(namespace);
         };
 
-        const mcpServer = createBrocMcpServer();
+        const mcpServer = createBrocMcpServer({ connectionNamespace: namespace });
         await mcpServer.connect(transport);
         await transport.handleRequest(req, res, req.body);
         return;
@@ -185,65 +275,95 @@ export function createBrocHttpApp() {
     }
   });
 
-  // ─── Legacy SSE MCP Fallback (/sse + /messages) ──────────────────────────
-  const sseTransports = new Map<string, SSEServerTransport>();
+  // ─── Legacy SSE MCP Fallback (/sse + /messages) with Per-Connection Isolation
+  const sseTransports = new Map<string, { transport: SSEServerTransport; namespace: string }>();
 
-  app.get('/sse', async (_req: Request, res: Response) => {
+  app.get('/sse', noStore, async (_req: Request, res: Response) => {
+    const namespace = generateConnectionNamespace();
     const transport = new SSEServerTransport('/messages', res);
-    sseTransports.set(transport.sessionId, transport);
+    sseTransports.set(transport.sessionId, { transport, namespace });
     res.on('close', () => {
       sseTransports.delete(transport.sessionId);
+      clearNamespaceSessions(namespace);
     });
-    const mcpServer = createBrocMcpServer();
+    const mcpServer = createBrocMcpServer({ connectionNamespace: namespace });
     await mcpServer.connect(transport);
   });
 
-  app.post('/messages', async (req: Request, res: Response) => {
+  app.post('/messages', noStore, async (req: Request, res: Response) => {
     const sessionId = req.query.sessionId as string;
-    const transport = sseTransports.get(sessionId);
-    if (!transport) {
+    const entry = sseTransports.get(sessionId);
+    if (!entry) {
       res.status(404).json({ error: 'Unknown SSE sessionId' });
       return;
     }
-    await transport.handlePostMessage(req, res, req.body);
+    await entry.transport.handlePostMessage(req, res, req.body);
   });
 
-  // ─── OpenAPI 3.1 REST Routes (/api/v1/*) for Custom GPT Actions ──────────
-  app.post('/api/v1/csv/analyze', (req: Request, res: Response) => {
-    const { csvText, fileName, sessionId, appendToExistingSession, csvFiles } = req.body || {};
-    const files =
-      Array.isArray(csvFiles) && csvFiles.length > 0
-        ? csvFiles
-        : csvText
-          ? [{ fileName: fileName || 'statement.csv', csvText }]
-          : [];
+  // ─── OpenAPI 3.1 REST Routes (/api/v1/*) with Opaque Session Tokens ──────
+  app.post('/api/v1/csv/analyze', noStore, async (req: Request, res: Response) => {
+    try {
+      // Support raw `text/csv` or `text/plain` body uploads as well as JSON / `openaiFileIdRefs`
+      const isRawTextBody = typeof req.body === 'string';
+      const payload = isRawTextBody
+        ? {
+            csvText: req.body,
+            fileName: (req.query.fileName as string) || 'statement.csv',
+            sessionId: req.query.sessionId as string | undefined,
+            appendToExistingSession: req.query.appendToExistingSession === 'true'
+          }
+        : req.body || {};
 
-    if (files.length === 0) {
-      res.status(400).json({ ok: false, error: 'Provide csvText or csvFiles array.' });
-      return;
-    }
-
-    const result = ingestCSVStatements({
-      sessionId,
-      csvFiles: files,
-      appendToExistingSession
-    });
-
-    if (!result.ok || !result.report) {
-      res.status(422).json({
-        ok: false,
-        errorCode: result.errorCode,
-        message: result.errorMessage
+      const resolved = await resolveChatCsvInputs({
+        csvText: payload.csvText,
+        csvBase64: payload.csvBase64,
+        csvUrl: payload.csvUrl,
+        fileName: payload.fileName,
+        csvFiles: payload.csvFiles,
+        openaiFileIdRefs: payload.openaiFileIdRefs
       });
-      return;
-    }
 
-    res.json({
-      ok: true,
-      sessionId: result.sessionId,
-      markdown: formatReportMarkdown(result.report, result.sessionId),
-      report: result.report
-    });
+      if (!resolved.ok) {
+        res.status(400).json({
+          ok: false,
+          errorCode: resolved.errorCode,
+          error: resolved.errorMessage
+        });
+        return;
+      }
+
+      const result = ingestCSVStatements(
+        {
+          sessionId: payload.sessionId,
+          csvFiles: resolved.items,
+          appendToExistingSession: Boolean(payload.appendToExistingSession)
+        },
+        opaqueScope
+      );
+
+      if (!result.ok || !result.report) {
+        res.status(422).json({
+          ok: false,
+          errorCode: result.errorCode,
+          message: result.errorMessage
+        });
+        return;
+      }
+
+      const base = resolvePublicBaseUrl(req);
+      res.json({
+        ok: true,
+        sessionId: result.sessionId,
+        expiresInSeconds: result.expiresInSeconds,
+        dashboardUrl: `${base}/widgets/spending-dashboard?sessionId=${encodeURIComponent(result.sessionId)}`,
+        sankeyUrl: `${base}/widgets/sankey-cashflow?sessionId=${encodeURIComponent(result.sessionId)}`,
+        markdown: formatReportMarkdown(result.report, result.sessionId),
+        report: result.report
+      });
+    } catch (err) {
+      console.error('[broc-mcp] /api/v1/csv/analyze error:', err);
+      res.status(500).json({ ok: false, error: 'Internal CSV analysis error.' });
+    }
   });
 
   app.get('/api/v1/csv/sample', (_req: Request, res: Response) => {
@@ -256,41 +376,115 @@ export function createBrocHttpApp() {
     });
   });
 
-  app.post('/api/v1/csv/sankey', (req: Request, res: Response) => {
-    const { sessionId, csvText, fileName } = req.body || {};
-    if (csvText) {
-      const ingested = ingestCSVStatements({
-        sessionId,
-        csvFiles: [{ fileName: fileName || 'statement.csv', csvText }]
-      });
-      if (!ingested.ok || !ingested.report) {
-        res.status(422).json({ ok: false, error: ingested.errorMessage });
+  app.post('/api/v1/csv/sankey', noStore, async (req: Request, res: Response) => {
+    try {
+      const { sessionId, csvText, csvBase64, csvUrl, fileName, openaiFileIdRefs } = req.body || {};
+      const hasDirectCsv =
+        Boolean(csvText || csvBase64 || csvUrl) ||
+        (Array.isArray(openaiFileIdRefs) && openaiFileIdRefs.length > 0);
+
+      if (hasDirectCsv) {
+        const resolved = await resolveChatCsvInputs({
+          csvText,
+          csvBase64,
+          csvUrl,
+          fileName,
+          openaiFileIdRefs
+        });
+        if (!resolved.ok) {
+          res.status(400).json({ ok: false, errorCode: resolved.errorCode, error: resolved.errorMessage });
+          return;
+        }
+        const ingested = ingestCSVStatements(
+          {
+            sessionId,
+            csvFiles: resolved.items
+          },
+          opaqueScope
+        );
+        if (!ingested.ok || !ingested.report) {
+          res.status(422).json({ ok: false, error: ingested.errorMessage });
+          return;
+        }
+        const sankey = buildSankeyCashFlow(ingested.report, ingested.parsed);
+        res.json({
+          ok: true,
+          sessionId: ingested.sessionId,
+          expiresInSeconds: ingested.expiresInSeconds,
+          isSample: false,
+          sankey,
+          aboutBroc: BROC_PURPOSE_SUMMARY_MD
+        });
         return;
       }
-      const sankey = buildSankeyCashFlow(ingested.report, ingested.parsed);
-      res.json({ ok: true, sessionId: ingested.sessionId, isSample: false, sankey });
-      return;
-    }
 
-    const active = getActiveSessionOrSample(sessionId || 'default');
-    const sankey = buildSankeyCashFlow(active.report, active.parsed);
-    res.json({ ok: true, sessionId: active.sessionId, isSample: active.isSample, sankey });
+      const active = getActiveSessionOrSample(sessionId, opaqueScope);
+      const sankey = buildSankeyCashFlow(active.report, active.parsed);
+      res.json({
+        ok: true,
+        sessionId: active.sessionId,
+        isSample: active.isSample,
+        sankey,
+        aboutBroc: BROC_PURPOSE_SUMMARY_MD
+      });
+    } catch (err) {
+      console.error('[broc-mcp] /api/v1/csv/sankey error:', err);
+      res.status(500).json({ ok: false, error: 'Internal Sankey build error.' });
+    }
   });
 
-  app.get('/api/v1/csv/transactions', (req: Request, res: Response) => {
-    const result = querySessionTransactions({
-      sessionId: req.query.sessionId as string | undefined,
-      type: req.query.type as 'expense' | 'income' | 'all' | undefined,
-      category: req.query.category as string | undefined,
-      merchant: req.query.merchant as string | undefined,
-      search: req.query.search as string | undefined,
-      minAmount: req.query.minAmount ? Number(req.query.minAmount) : undefined,
-      maxAmount: req.query.maxAmount ? Number(req.query.maxAmount) : undefined,
-      startDate: req.query.startDate as string | undefined,
-      endDate: req.query.endDate as string | undefined,
-      limit: req.query.limit ? Number(req.query.limit) : undefined
-    });
+  app.get('/api/v1/csv/transactions', noStore, (req: Request, res: Response) => {
+    const result = querySessionTransactions(
+      {
+        sessionId: req.query.sessionId as string | undefined,
+        type: req.query.type as 'expense' | 'income' | 'all' | undefined,
+        category: req.query.category as string | undefined,
+        merchant: req.query.merchant as string | undefined,
+        search: req.query.search as string | undefined,
+        minAmount: req.query.minAmount ? Number(req.query.minAmount) : undefined,
+        maxAmount: req.query.maxAmount ? Number(req.query.maxAmount) : undefined,
+        startDate: req.query.startDate as string | undefined,
+        endDate: req.query.endDate as string | undefined,
+        limit: req.query.limit ? Number(req.query.limit) : undefined
+      },
+      opaqueScope
+    );
     res.json(result);
+  });
+
+  app.delete('/api/v1/csv/session', noStore, (req: Request, res: Response) => {
+    const sessionId = (req.query.sessionId as string | undefined) || (req.body && req.body.sessionId);
+    const cleared = clearStatementSession(sessionId, opaqueScope);
+    res.json({ ok: true, cleared });
+  });
+
+  // Both GET and POST supported so zero-install web-browsing LLMs AND OpenAPI clients can compare prices
+  app.get('/api/v1/price-compare', (req: Request, res: Response) => {
+    const query = (req.query.q as string) || (req.query.query as string) || (req.query.category as string) || 'broadband';
+    const category = req.query.category as PriceCompareCategory | undefined;
+    const currentProvider = req.query.currentProvider as string | undefined;
+    const currentMonthlySpend =
+      req.query.currentMonthlySpend !== undefined
+        ? Number(req.query.currentMonthlySpend)
+        : req.query.spend !== undefined
+          ? Number(req.query.spend)
+          : undefined;
+    const depositBalanceEur =
+      req.query.depositBalanceEur !== undefined ? Number(req.query.depositBalanceEur) : undefined;
+    const currentAerPct =
+      req.query.currentAerPct !== undefined ? Number(req.query.currentAerPct) : undefined;
+    const preferences = req.query.preferences as string | undefined;
+
+    const comparison = comparePrices({
+      query,
+      category,
+      currentProvider,
+      currentMonthlySpend,
+      depositBalanceEur,
+      currentAerPct,
+      preferences
+    });
+    res.json({ ...comparison, aboutBroc: BROC_PURPOSE_SUMMARY_MD });
   });
 
   app.post('/api/v1/price-compare', (req: Request, res: Response) => {
@@ -308,7 +502,7 @@ export function createBrocHttpApp() {
       currentAerPct: currentAerPct !== undefined ? Number(currentAerPct) : undefined,
       preferences
     });
-    res.json(comparison);
+    res.json({ ...comparison, aboutBroc: BROC_PURPOSE_SUMMARY_MD });
   });
 
   app.get('/api/v1/price-compare/categories', (_req: Request, res: Response) => {
@@ -349,7 +543,9 @@ if (isDirectRun) {
   const port = Number(process.env.PORT) || 8080;
   const app = createBrocHttpApp();
   app.listen(port, '0.0.0.0', () => {
-    console.log(`[broc-mcp] HTTP & Streamable MCP server listening on http://0.0.0.0:${port}`);
+    console.log(`[broc-mcp] HTTP, Universal Skill & Streamable MCP server listening on http://0.0.0.0:${port}`);
+    console.log(`  • Universal Launchpad : http://localhost:${port}/launch`);
+    console.log(`  • Zero-Install Skill  : http://localhost:${port}/skill.md`);
     console.log(`  • Streamable HTTP MCP : http://localhost:${port}/mcp`);
     console.log(`  • OpenAPI 3.1 Spec    : http://localhost:${port}/openapi.json`);
     console.log(`  • Health Check        : http://localhost:${port}/health`);

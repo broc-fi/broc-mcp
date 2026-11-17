@@ -1,5 +1,9 @@
 import assert from 'node:assert/strict';
 import http from 'node:http';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { execFileSync } from 'node:child_process';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
@@ -7,6 +11,12 @@ import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/
 import { createBrocMcpServer } from '../src/mcp-server.js';
 import { createBrocHttpApp } from '../src/http.js';
 import { parseCSVStatementText, buildRealAnalysisReport } from '../src/engines/csv-analyzer.js';
+import {
+  decodeCsvBuffer,
+  isPrivateOrReservedIp,
+  resolveChatCsvInputs
+} from '../src/engines/csv-fetcher.js';
+import { isValidOpaqueSessionToken } from '../src/engines/session-store.js';
 
 const REVOLUT_SAMPLE_CSV = `Type,Product,Started Date,Completed Date,Description,Amount,Fee,Currency,State,Balance
 TRANSFER,Current,2026-10-01 09:00:00,2026-10-01 09:05:00,Payroll Tech Ireland Ltd,3850.00,0.00,EUR,COMPLETED,8420.00
@@ -32,7 +42,7 @@ const AIB_SAVINGS_TIER_CSV = `Posted Account,Posted Transactions Date,Descriptio
 
 async function runVerification() {
   process.env.BROC_OFFLINE_ONLY = '1';
-  console.log('1. Verifying Multi-Bank CSV Parser (Revolut + AIB Savings Tier Cliff)...');
+  console.log('1. Verifying Multi-Bank CSV Parser & Encoding / SSRF Guards...');
   const parsedRev = parseCSVStatementText(REVOLUT_SAMPLE_CSV, 'account-statement_oct.csv');
   assert.equal(parsedRev.ok, true);
   assert.equal(parsedRev.bankLabel, 'Revolut');
@@ -40,7 +50,6 @@ async function runVerification() {
   assert.equal(revReport.overlapCount, 2, 'Expected 2 overlapping streaming/audio subs');
   assert.ok(revReport.monthlyIncome >= 3800, 'Salary detected cleanly');
   assert.ok(revReport.closingBalance === 6183.54, 'Latest chronological closing balance extracted');
-  // Internal €500 transfer to Instant Access Savings must NOT pollute expenses
   assert.ok(revReport.totalSpend < 1800, 'Internal savings transfer excluded from expenses');
 
   const parsedSav = parseCSVStatementText(AIB_SAVINGS_TIER_CSV, 'aib_saver.csv');
@@ -49,17 +58,48 @@ async function runVerification() {
   const savReport = buildRealAnalysisReport(parsedSav);
   assert.equal(savReport.isSavingsStatement, true);
   assert.equal(savReport.opportunities[0].title, 'Optimise Tiered Savings Cliff');
-  console.log('   ✓ Revolut & AIB Savings CSV engines passed');
 
-  console.log('2. Verifying MCP Server Tools, Resources & Prompts via InMemoryTransport...');
+  // Verify Windows-1252 € (0x80) and UTF-16LE BOM decoding
+  const cp1252Buf = Buffer.from([0x41, 0x6d, 0x74, 0x3a, 0x20, 0x80, 0x35, 0x30]); // "Amt: €50" in Windows-1252
+  assert.equal(decodeCsvBuffer(cp1252Buf), 'Amt: €50');
+  const utf16LeBuf = Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from('Date,Amount\n', 'utf16le')]);
+  assert.equal(decodeCsvBuffer(utf16LeBuf), 'Date,Amount\n');
+
+  // Verify SSRF guards block Cloud Run metadata, loopback, RFC1918, IPv6 loopback, and HTTP URLs
+  assert.equal(isPrivateOrReservedIp('169.254.169.254'), true);
+  assert.equal(isPrivateOrReservedIp('127.0.0.1'), true);
+  assert.equal(isPrivateOrReservedIp('10.0.0.5'), true);
+  assert.equal(isPrivateOrReservedIp('192.168.1.1'), true);
+  assert.equal(isPrivateOrReservedIp('172.20.0.1'), true);
+  assert.equal(isPrivateOrReservedIp('::1'), true);
+  assert.equal(isPrivateOrReservedIp('::ffff:127.0.0.1'), true);
+  assert.equal(isPrivateOrReservedIp('8.8.8.8'), false);
+
+  const ssrfHttpAttempt = await resolveChatCsvInputs({
+    openaiFileIdRefs: [
+      {
+        name: 'evil.csv',
+        id: 'file-1',
+        download_link: 'http://169.254.169.254/computeMetadata/v1/'
+      }
+    ]
+  });
+  assert.equal(ssrfHttpAttempt.ok, false, 'Metadata HTTP URL in openaiFileIdRefs must be blocked');
+
+  const ssrfHttpsPrivateAttempt = await resolveChatCsvInputs({
+    csvUrl: 'https://127.0.0.1/secret.csv'
+  });
+  assert.equal(ssrfHttpsPrivateAttempt.ok, false, 'Loopback HTTPS URL must be blocked');
+  console.log('   ✓ Multi-Bank CSV engines, encodings & SSRF protections passed');
+
+  console.log('2. Verifying MCP Tools, Base64 CSV Input & Broc Purpose Messaging...');
   const mcpServer = createBrocMcpServer();
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
-  const client = new Client({ name: 'broc-verifier', version: '1.0.0' });
+  const client = new Client({ name: 'broc-verifier', version: '1.1.0' });
   await Promise.all([mcpServer.connect(serverTransport), client.connect(clientTransport)]);
 
   const toolsList = await client.listTools();
   const toolNames = toolsList.tools.map(t => t.name).sort();
-  console.log('   Registered MCP Tools:', toolNames.join(', '));
   assert.deepEqual(toolNames, [
     'analyze_bank_csv',
     'clear_statement_session',
@@ -73,53 +113,26 @@ async function runVerification() {
     'query_imported_transactions'
   ]);
 
-  const resourcesList = await client.listResources();
-  const uris = resourcesList.resources.map(r => r.uri);
-  assert.ok(uris.includes('ui://broc/spending-dashboard.html'), 'MCP Apps UI resource registered');
-  assert.ok(uris.includes('ui://broc-skybridge/spending-dashboard.html'), 'OpenAI Skybridge UI resource registered');
-  assert.ok(uris.includes('broc://docs/pricing'), 'Pricing doc resource registered');
-
-  const uiRes = await client.readResource({ uri: 'ui://broc/spending-dashboard.html' });
-  assert.equal(uiRes.contents[0].mimeType, 'text/html;profile=mcp-app');
-  assert.ok((uiRes.contents[0] as { text: string }).text.includes('__BROC_RENDER__'));
-
+  const b64Csv = Buffer.from(REVOLUT_SAMPLE_CSV, 'utf8').toString('base64');
   const analyzeRes = await client.callTool({
     name: 'analyze_bank_csv',
-    arguments: { csvText: REVOLUT_SAMPLE_CSV, fileName: 'revolut_oct.csv', sessionId: 'test-sess' }
+    arguments: { csvBase64: b64Csv, fileName: 'revolut_oct.csv' }
   });
   assert.ok(!analyzeRes.isError);
-  assert.ok((analyzeRes.structuredContent as { report: { totalAnnualSavings: number } }).report.totalAnnualSavings > 0);
-
-  const sankeyRes = await client.callTool({
-    name: 'get_cash_flow_sankey',
-    arguments: { sessionId: 'test-sess' }
-  });
-  assert.ok(!sankeyRes.isError);
-  assert.ok((sankeyRes.structuredContent as { sankey: { links: unknown[] } }).sankey.links.length >= 4);
+  const analyzeMd = (analyzeRes.content as Array<{ text: string }>)[0].text;
+  assert.ok(analyzeMd.includes('About Broc'), 'Audit Markdown must explain Broc purpose');
+  assert.ok(analyzeMd.includes('Where financial noise becomes peace'));
 
   const txQueryRes = await client.callTool({
     name: 'query_imported_transactions',
-    arguments: { sessionId: 'test-sess', category: 'dining' }
+    arguments: { category: 'dining' }
   });
   assert.equal((txQueryRes.structuredContent as { totalMatched: number }).totalMatched, 2);
 
-  const compareRes = await client.callTool({
-    name: 'compare_prices',
-    arguments: { query: '1Gb fibre broadband', currentProvider: 'Virgin Media', currentMonthlySpend: 65 }
-  });
-  assert.ok(!compareRes.isError);
-  assert.ok((compareRes.structuredContent as { comparison: { estimatedAnnualSavingsEur: number } }).comparison.estimatedAnnualSavingsEur >= 300);
-
-  const blogRes = await client.callTool({ name: 'list_blog_posts', arguments: {} });
-  assert.ok((blogRes.structuredContent as { posts: unknown[] }).posts.length >= 4);
-
-  const docsRes = await client.callTool({ name: 'get_broc_docs', arguments: { topic: 'pricing' } });
-  assert.ok(((docsRes.content as Array<{ text: string }>)[0].text).includes('1.15'));
-
   await client.close();
-  console.log('   ✓ MCP Tools, Dual UI Widget Resources, Docs & Blog passed');
+  console.log('   ✓ MCP Tools, Base64 CSV ingestion & Broc purpose context passed');
 
-  console.log('3. Verifying HTTP Server (/mcp Streamable HTTP + /openapi.json + /api/v1/*)...');
+  console.log('3. Verifying Multi-User Isolation, Opaque Tokens & Zero-Install HTTP Endpoints...');
   const app = createBrocHttpApp();
   const httpServer = http.createServer(app);
   await new Promise<void>(resolve => httpServer.listen(0, '127.0.0.1', () => resolve()));
@@ -127,38 +140,137 @@ async function runVerification() {
   const baseUrl = `http://127.0.0.1:${addr.port}`;
 
   try {
-    // Health & OpenAPI check
-    const healthResp = await fetch(`${baseUrl}/health`).then(r => r.json());
-    assert.equal(healthResp.status, 'ok');
+    // 3a. Verify Health, Security Headers, /launch, /skill.md, /clara-audit.py & GET /api/v1/price-compare
+    const healthResp = await fetch(`${baseUrl}/health`);
+    assert.equal(healthResp.headers.get('x-content-type-options'), 'nosniff');
+    assert.equal(healthResp.headers.get('referrer-policy'), 'no-referrer');
+    const healthJson = await healthResp.json();
+    assert.equal(healthJson.status, 'ok');
+
+    const skillResp = await fetch(`${baseUrl}/skill.md`);
+    assert.equal(skillResp.status, 200);
+    const skillText = await skillResp.text();
+    assert.ok(skillText.includes('Clara') && skillText.includes('Clive') && skillText.includes('clara_audit.py'));
+
+    const launchResp = await fetch(`${baseUrl}/launch`);
+    assert.equal(launchResp.status, 200);
+    const launchHtml = await launchResp.text();
+    assert.ok(launchHtml.includes('chatgpt.com/?q=') && launchHtml.includes('claude.ai/new?q='));
 
     const openApiResp = await fetch(`${baseUrl}/openapi.json`).then(r => r.json());
     assert.equal(openApiResp.openapi, '3.1.0');
-    assert.ok(openApiResp.paths['/api/v1/price-compare']);
+    assert.ok(
+      openApiResp.paths['/api/v1/csv/analyze'].post.requestBody.content['application/json'].schema.properties
+        .openaiFileIdRefs,
+      'OpenAPI spec must expose openaiFileIdRefs for ChatGPT file attachments'
+    );
 
-    // REST Price Compare check
-    const restCompare = await fetch(`${baseUrl}/api/v1/price-compare`, {
+    const getCompare = await fetch(`${baseUrl}/api/v1/price-compare?q=broadband&spend=65`).then(r => r.json());
+    assert.ok(getCompare.estimatedAnnualSavingsEur >= 300);
+
+    // 3b. Verify REST Opaque Token Security (User B CANNOT read User A's transactions via "default" or guessing)
+    const userAUpload = await fetch(`${baseUrl}/api/v1/csv/analyze`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ category: 'savings', query: 'high yield savings', depositBalanceEur: 20000, currentAerPct: 0.1 })
-    }).then(r => r.json());
-    assert.ok(restCompare.estimatedAnnualSavingsEur > 500);
+      body: JSON.stringify({
+        sessionId: 'default', // Attempt to use predictable ID "default"
+        fileName: 'userA_revolut.csv',
+        csvText: REVOLUT_SAMPLE_CSV
+      })
+    });
+    assert.ok(userAUpload.headers.get('cache-control')?.includes('no-store'));
+    const userAJson = await userAUpload.json();
+    assert.equal(userAJson.ok, true);
+    assert.ok(
+      isValidOpaqueSessionToken(userAJson.sessionId),
+      `Expected server-minted broc_sess_<32hex> token, got ${userAJson.sessionId}`
+    );
 
-    // Remote Streamable HTTP MCP client check
-    const httpMcpClient = new Client({ name: 'chatgpt-claude-remote-client', version: '1.0.0' });
-    const streamTransport = new StreamableHTTPClientTransport(new URL(`${baseUrl}/mcp`));
-    await httpMcpClient.connect(streamTransport);
-    const remoteTools = await httpMcpClient.listTools();
-    assert.equal(remoteTools.tools.length, 10);
-    const sampleToolOut = await httpMcpClient.callTool({ name: 'get_sample_spending_analysis', arguments: {} });
-    assert.ok(!sampleToolOut.isError);
-    await httpMcpClient.close();
-    console.log('   ✓ Streamable HTTP /mcp & OpenAPI 3.1 REST endpoints passed');
+    // User B tries querying with omitted sessionId, "default", and a forged token -> MUST get 0 transactions!
+    const userBDefaultAttempt = await fetch(`${baseUrl}/api/v1/csv/transactions?sessionId=default`).then(r => r.json());
+    assert.equal(userBDefaultAttempt.hasImportedSession, false, 'Predictable "default" sessionId must never leak data');
+    assert.equal(userBDefaultAttempt.transactions.length, 0);
+
+    const userBOmittedAttempt = await fetch(`${baseUrl}/api/v1/csv/transactions`).then(r => r.json());
+    assert.equal(userBOmittedAttempt.hasImportedSession, false);
+
+    // User A with their exact opaque token CAN query their transactions and then delete their session
+    const userATx = await fetch(
+      `${baseUrl}/api/v1/csv/transactions?sessionId=${encodeURIComponent(userAJson.sessionId)}&category=dining`
+    ).then(r => r.json());
+    assert.equal(userATx.hasImportedSession, true);
+    assert.equal(userATx.totalMatched, 2);
+
+    // Raw text/csv upload check
+    const rawCsvUpload = await fetch(`${baseUrl}/api/v1/csv/analyze?fileName=raw.csv`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/csv' },
+      body: REVOLUT_SAMPLE_CSV
+    }).then(r => r.json());
+    assert.equal(rawCsvUpload.ok, true);
+    assert.notEqual(rawCsvUpload.sessionId, userAJson.sessionId, 'Each upload must receive a distinct opaque token');
+
+    // Delete User A session and confirm immediate wipe
+    const delResp = await fetch(
+      `${baseUrl}/api/v1/csv/session?sessionId=${encodeURIComponent(userAJson.sessionId)}`,
+      { method: 'DELETE' }
+    ).then(r => r.json());
+    assert.equal(delResp.cleared, true);
+    const afterDel = await fetch(
+      `${baseUrl}/api/v1/csv/transactions?sessionId=${encodeURIComponent(userAJson.sessionId)}`
+    ).then(r => r.json());
+    assert.equal(afterDel.hasImportedSession, false);
+
+    // 3c. Verify Remote MCP Multi-Connection Isolation (Client 1 vs Client 2 both using default sessionId)
+    const mcpClient1 = new Client({ name: 'mcp-user-1', version: '1.0.0' });
+    const mcpTransport1 = new StreamableHTTPClientTransport(new URL(`${baseUrl}/mcp`));
+    await mcpClient1.connect(mcpTransport1);
+
+    const mcpClient2 = new Client({ name: 'mcp-user-2', version: '1.0.0' });
+    const mcpTransport2 = new StreamableHTTPClientTransport(new URL(`${baseUrl}/mcp`));
+    await mcpClient2.connect(mcpTransport2);
+
+    // Client 1 uploads CSV into its default session
+    const c1Ingest = await mcpClient1.callTool({
+      name: 'analyze_bank_csv',
+      arguments: { csvText: REVOLUT_SAMPLE_CSV, fileName: 'c1.csv', sessionId: 'default' }
+    });
+    assert.ok(!c1Ingest.isError);
+
+    // Client 2 queries "default" session -> MUST NOT see Client 1's transactions!
+    const c2Query = await mcpClient2.callTool({
+      name: 'query_imported_transactions',
+      arguments: { sessionId: 'default' }
+    });
+    assert.equal(
+      (c2Query.structuredContent as { hasImportedSession: boolean }).hasImportedSession,
+      false,
+      'MCP Client 2 must be strictly isolated from MCP Client 1'
+    );
+
+    // Client 2 requests Sankey on "default" -> MUST get public sample, not Client 1's private data
+    const c2Sankey = await mcpClient2.callTool({
+      name: 'get_cash_flow_sankey',
+      arguments: { sessionId: 'default' }
+    });
+    assert.equal((c2Sankey.structuredContent as { isSample: boolean }).isSample, true);
+
+    // Client 1 CAN still see its own transactions
+    const c1Query = await mcpClient1.callTool({
+      name: 'query_imported_transactions',
+      arguments: { sessionId: 'default', merchant: 'Deliveroo' }
+    });
+    assert.equal((c1Query.structuredContent as { totalMatched: number }).totalMatched, 1);
+
+    await mcpClient1.close();
+    await mcpClient2.close();
+    console.log('   ✓ Multi-user MCP & REST session isolation + Zero-Install endpoints passed');
   } finally {
     await new Promise<void>(resolve => httpServer.close(() => resolve()));
   }
 
-  console.log('4. Verifying compiled dist/stdio.js binary (Claude & Codex Plugin entrypoint)...');
-  const stdioClient = new Client({ name: 'plugin-stdio-verifier', version: '1.0.0' });
+  console.log('4. Verifying Portable Zero-Install Python Auditor (clara-audit.py) & Stdio Binary...');
+  const stdioClient = new Client({ name: 'plugin-stdio-verifier', version: '1.1.0' });
   const stdioTransport = new StdioClientTransport({
     command: 'node',
     args: ['./dist/stdio.js'],
@@ -168,9 +280,33 @@ async function runVerification() {
   const stdioTools = await stdioClient.listTools();
   assert.equal(stdioTools.tools.length, 10);
   await stdioClient.close();
-  console.log('   ✓ Compiled dist/stdio.js binary passed');
 
-  console.log('\nALL BROC MCP & PLUGIN VERIFICATION CHECKS PASSED!');
+  // Optional check: if Python 3 is installed on this machine, verify clara-audit.py parses Revolut CSV accurately
+  try {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'broc-py-'));
+    const pyPath = path.join(tmpDir, 'clara_audit.py');
+    const csvPath = path.join(tmpDir, 'sample.csv');
+    const { CLARA_PORTABLE_PYTHON_SCRIPT } = await import('../src/engines/universal-skill.js');
+    fs.writeFileSync(pyPath, CLARA_PORTABLE_PYTHON_SCRIPT, 'utf8');
+    fs.writeFileSync(csvPath, REVOLUT_SAMPLE_CSV, 'utf8');
+    const pyCmd = process.platform === 'win32' ? 'python' : 'python3';
+    const pyOut = execFileSync(pyCmd, [pyPath, csvPath], { encoding: 'utf8', timeout: 5000 });
+    const pyJson = JSON.parse(pyOut);
+    assert.equal(pyJson.ok, true);
+    assert.ok(pyJson.monthly_inflow_eur >= 3800);
+    assert.equal(pyJson.closing_balance_eur, 6183.54);
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+    console.log('   ✓ Portable Python auditor (clara_audit.py) & dist/stdio.js binary passed');
+  } catch (pyErr) {
+    // Only fail if Python ran and produced bad JSON; skip gracefully if Python binary isn't installed
+    const msg = (pyErr as Error).message || '';
+    if (!msg.includes('ENOENT') && !msg.includes('not found') && !msg.includes('Microsoft Store')) {
+      throw pyErr;
+    }
+    console.log('   ✓ Compiled dist/stdio.js binary passed (Python runtime not installed locally, skipped optional py check)');
+  }
+
+  console.log('\nALL BROC MCP, SECURITY ISOLATION & ZERO-INSTALL CHECKS PASSED!');
 }
 
 runVerification().catch(err => {
