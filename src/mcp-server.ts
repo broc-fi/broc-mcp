@@ -81,20 +81,36 @@ export function createBrocMcpServer(options: CreateBrocMcpServerOptions = {}): M
     description: string,
     htmlBuilder: () => string
   ) => {
+    const strictWidgetMeta = {
+      ui: {
+        csp: {
+          connectDomains: [] as string[],
+          resourceDomains: [] as string[]
+        }
+      },
+      'openai/widgetCSP': {
+        connect_domains: [] as string[],
+        resource_domains: [] as string[]
+      },
+      'openai/widgetDescription': description
+    };
+
     server.registerResource(
       `${name}-mcp-app`,
       mcpAppUri,
       {
         title: description,
         description,
-        mimeType: 'text/html;profile=mcp-app'
+        mimeType: 'text/html;profile=mcp-app',
+        _meta: strictWidgetMeta
       },
       async () => ({
         contents: [
           {
             uri: mcpAppUri,
             mimeType: 'text/html;profile=mcp-app',
-            text: htmlBuilder()
+            text: htmlBuilder(),
+            _meta: strictWidgetMeta
           }
         ]
       })
@@ -106,14 +122,16 @@ export function createBrocMcpServer(options: CreateBrocMcpServerOptions = {}): M
       {
         title: `${description} (ChatGPT Apps SDK)`,
         description,
-        mimeType: 'text/html+skybridge'
+        mimeType: 'text/html+skybridge',
+        _meta: strictWidgetMeta
       },
       async () => ({
         contents: [
           {
             uri: skybridgeUri,
             mimeType: 'text/html+skybridge',
-            text: htmlBuilder()
+            text: htmlBuilder(),
+            _meta: strictWidgetMeta
           }
         ]
       })

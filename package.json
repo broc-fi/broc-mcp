@@ -14,7 +14,8 @@
     "dev:http": "tsx src/http.ts",
     "dev:stdio": "tsx src/stdio.ts",
     "test": "npm run build && tsx tests/verify-all.ts",
-    "verify:live": "node scripts/verify-live.mjs"
+    "verify:live": "node scripts/verify-live.mjs",
+    "pack:plugin": "node scripts/pack-plugin.mjs"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",
