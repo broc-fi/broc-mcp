@@ -21,10 +21,16 @@ from datetime import datetime, timedelta
 FX_TO_EUR = {"EUR": 1.0, "GBP": 1.18, "USD": 0.92, "CHF": 1.06, "PLN": 0.23, "SEK": 0.088, "NOK": 0.085, "DKK": 0.134, "CAD": 0.67, "AUD": 0.60}
 
 INTERNAL_RE = re.compile(
-    r"\\b(to pocket|from pocket|vault|flexible cash|instant access savings|savings vault|auto-?save|"
-    r"exchanged to|currency exchange|top-?up by|apple pay top-?up|google pay top-?up|card top-?up|"
-    r"internal transfer|own account|between accounts|credit card payment|card repayment|revolut\\*\\*\\d+|"
-    r"transfer to savings|transfer from savings|move to savings)\\b",
+    r"\\b(to pocket|from pocket|pocket withdrawal|vault|flexible cash|instant access savings|savings vault|auto-?save|"
+    r"exchanged to|currency exchange|fx transfer|top-?up|card topup|open banking top|revolut top|wise top|monzo top|"
+    r"internal transfer|inter-account|own account|between accounts|joint account|credit card payment|card repayment|revolut\\*\\*\\d+|"
+    r"transfer to savings|transfer from savings|move to savings|to investment account|revolut digital assets|"
+    r"degiro|stichting degiro|trading ?212|lightyear|vanguard|interactive brokers|ibkr|etoro|coinbase|"
+    r"payment - thank you|direct debit - thank you|online payment - thank you)\\b|^to\\s+(?:eur|gbp|usd|chf|pln)\\b",
+    re.I,
+)
+EXPENSE_OVERRIDE_RE = re.compile(
+    r"\\b(rent|landlord|mortgage|vodafone|three|eir|gomo|clear mobile|tesco|leap|tfi|electric|bord g[aá]is|airtricity|energia|virgin|sky|insurance|metal plan|premium plan|plus plan|ultra plan|revolut plan)\\b",
     re.I,
 )
 SALARY_RE = re.compile(r"\\b(salary|payroll|wages|stipend|pension|dividend|revenue refund|dsp |social protection|child benefit)\\b", re.I)
@@ -147,6 +153,9 @@ def audit_files(paths):
             c_curr = col("currency")
             c_bal = col("balance")
             c_type = col("type", "transaction type")
+            c_prod = col("product")
+            c_fee = col("fee")
+            c_cat = col("category")
             data_rows = rows[hdr_idx + 1:]
         else:
             # Headerless fallback: detect date col, description col, debit/credit/amount cols from first valid row
@@ -159,17 +168,28 @@ def audit_files(paths):
             c_cred = num_cols[1] if len(num_cols) >= 2 else None
             c_amt = num_cols[0] if len(num_cols) == 1 else None
             c_bal = num_cols[2] if len(num_cols) >= 3 else None
-            c_state = c_curr = c_type = None
+            c_state = c_curr = c_type = c_prod = c_fee = c_cat = None
             data_rows = rows
 
-        for r in data_rows:
+        # Check if Revolut export mixes Current + Savings/Pocket rows; keep Current as main ledger if present
+        has_current_prod = c_prod is not None and any(
+            c_prod < len(r) and r[c_prod].strip().lower() in ("current", "main") for r in data_rows
+        )
+        file_bal_candidates = []
+
+        for row_i, r in enumerate(data_rows):
             if c_dt is None or c_dt >= len(r): continue
-            if c_state is not None and c_state < len(r) and r[c_state].strip().upper() in ("REVERTED", "FAILED", "CANCELLED", "DECLINED", "PENDING"):
+            if c_state is not None and c_state < len(r) and r[c_state].strip().upper() in ("REVERTED", "FAILED", "CANCELLED", "CANCELED", "DECLINED", "PENDING", "REJECTED", "VOIDED"):
                 continue
+            if has_current_prod and c_prod is not None and c_prod < len(r):
+                prod_val = r[c_prod].strip().lower()
+                if prod_val and prod_val not in ("current", "main"):
+                    continue
             dt = parse_dt(r[c_dt])
             if not dt: continue
             desc = r[c_desc].strip() if c_desc is not None and c_desc < len(r) else "Transaction"
             tx_type = r[c_type].strip() if c_type is not None and c_type < len(r) else ""
+            tx_cat = r[c_cat].strip().lower() if c_cat is not None and c_cat < len(r) else ""
             curr = r[c_curr].strip().upper() if c_curr is not None and c_curr < len(r) and r[c_curr].strip() else "EUR"
             fx = FX_TO_EUR.get(curr, 1.0)
 
@@ -190,17 +210,59 @@ def audit_files(paths):
                 signed = parse_num(r[c_amt])
                 if signed is not None and signed > 0 and re.search(r"\\b(debit|dr)\\b", tx_type, re.I):
                     signed = -signed
-            if signed is None or abs(signed) < 0.01: continue
+            fee_val = abs(parse_num(r[c_fee]) or 0.0) if c_fee is not None and c_fee < len(r) else 0.0
+            if (signed is None or abs(signed) < 0.005) and fee_val > 0.005:
+                signed, fee_val = -fee_val, 0.0
+            if signed is None or abs(signed) < 0.005: continue
+            if signed < 0 and fee_val > 0 and abs(abs(signed) - fee_val) > 0.005:
+                signed = -(abs(signed) + fee_val)
             eur = signed * fx
 
-            if c_bal is not None and c_bal < len(r):
+            if c_bal is not None and c_bal < len(r) and curr == "EUR":
                 b = parse_num(r[c_bal])
-                if b is not None and (latest_bal_dt is None or dt >= latest_bal_dt):
-                    latest_bal_dt, closing_bal = dt, b * fx
+                if b is not None:
+                    file_bal_candidates.append((dt, row_i, b * fx))
 
+            t_low = tx_type.lower()
             full = f"{desc} {tx_type}"
-            if INTERNAL_RE.search(full): continue
-            raw_txs.append({"date": dt, "merchant": clean_merchant(desc), "full": full, "eur": eur})
+            if not EXPENSE_OVERRIDE_RE.search(full):
+                if t_low in ("exchange", "topup") or "topup" in t_low or "top-up" in t_low:
+                    continue
+                if tx_cat in ("transfer", "transfers", "savings", "exchange", "topup", "top up", "top-up"):
+                    continue
+                if INTERNAL_RE.search(full) or re.match(r"^(revolut|monzo|wise|transferwise|bunq|n26)$", desc.strip(), re.I):
+                    continue
+
+            raw_txs.append({"date": dt, "merchant": clean_merchant(desc), "desc": desc.strip(), "type_low": t_low, "cat_low": tx_cat, "full": full, "eur": eur})
+
+        if file_bal_candidates:
+            newest_first = file_bal_candidates[0][0] > file_bal_candidates[-1][0]
+            file_bal_candidates.sort(key=lambda x: (x[0], -x[1] if newest_first else x[1]), reverse=True)
+            top_dt, _, top_b = file_bal_candidates[0]
+            if latest_bal_dt is None or top_dt >= latest_bal_dt:
+                latest_bal_dt, closing_bal = top_dt, top_b
+
+    # Strip bi-directional self/partner Revolut & bank transfers ("To X" / "From X", "Transfer to X" / "Transfer from X")
+    to_counts, from_counts = defaultdict(int), defaultdict(int)
+    for t in raw_txs:
+        m_to = re.match(r"^(?:transfer\\s+to|payment\\s+to|to)\\s+(.+)$", t["desc"], re.I)
+        m_fr = re.match(r"^(?:transfer\\s+from|payment\\s+from|from)\\s+(.+)$", t["desc"], re.I)
+        if m_to and t["eur"] < 0:
+            to_counts[m_to.group(1).strip().upper()] += 1
+        elif m_fr and t["eur"] > 0:
+            from_counts[m_fr.group(1).strip().upper()] += 1
+    bidir_entities = {
+        ent for ent, tc in to_counts.items()
+        if from_counts.get(ent, 0) >= 1 and (tc >= 2 or from_counts[ent] >= 2 or re.search(r"\\b(LTD|LIMITED|INC|DAC|PLC)\\b", ent))
+    }
+    if bidir_entities:
+        filtered_txs = []
+        for t in raw_txs:
+            m_ent = re.match(r"^(?:transfer\\s+(?:to|from)|payment\\s+(?:to|from)|to|from)\\s+(.+)$", t["desc"], re.I)
+            if m_ent and m_ent.group(1).strip().upper() in bidir_entities and not EXPENSE_OVERRIDE_RE.search(t["full"]):
+                continue
+            filtered_txs.append(t)
+        raw_txs = filtered_txs
 
     bank_label = " + ".join(dict.fromkeys(bank_names)) or "Bank Statement"
 
@@ -253,14 +315,18 @@ def audit_files(paths):
             exp_by_merch[t["merchant"].lower()].append(item)
         else:
             amt = t["eur"]
+            if t.get("type_low") == "cashback" or t.get("cat_low") == "cashback":
+                continue
             m_low = t["merchant"].lower()
+            is_explicit_refund = t.get("type_low") in ("refund", "card_refund") or t.get("cat_low") in ("refund", "card_refund")
             # Net direct merchant refund against matching merchant expense
-            if not SALARY_RE.search(t["full"]) and m_low in exp_by_merch and exp_by_merch[m_low]:
-                target = exp_by_merch[m_low][-1]
-                offset = min(target["amount"], amt)
-                target["amount"] -= offset
-                if amt - offset > 0.5:
-                    incomes.append({"date": t["date"], "merchant": t["merchant"], "amount": amt - offset})
+            if is_explicit_refund or (not SALARY_RE.search(t["full"]) and m_low in exp_by_merch and exp_by_merch[m_low]):
+                if m_low in exp_by_merch and exp_by_merch[m_low]:
+                    target = exp_by_merch[m_low][-1]
+                    offset = min(target["amount"], amt)
+                    target["amount"] -= offset
+                    if not is_explicit_refund and amt - offset > 0.5:
+                        incomes.append({"date": t["date"], "merchant": t["merchant"], "amount": amt - offset})
             # Net 7-day P2P split-bill reimbursement (e.g. half of a restaurant/grocery bill)
             elif not SALARY_RE.search(t["full"]) and amt <= 250:
                 recent_split = next((e for e in reversed(expenses) if 0 <= (t["date"] - e["date"]).days <= 7 and e["key"] in ("dining", "groceries") and abs(e["amount"] / 2 - amt) <= max(5.0, e["amount"] * 0.12)), None)
@@ -488,25 +554,20 @@ function buildLiveCliveTariffSummaryTable(): string {
 
 export function buildUniversalSkillMarkdown(baseUrl: string): string {
   const tariffTable = buildLiveCliveTariffSummaryTable();
-  const claraImg = `${baseUrl}/assets/avatars/clara.png`;
-  const cliveImg = `${baseUrl}/assets/avatars/clive.png`;
 
-  return `# Broc AI Financial Team (Clara & Clive) — Watertight Execution & Verbatim Output Contract (v1.2.0)
+  return `# Broc AI Financial Team (Clara & Clive) — Watertight Execution & Verbatim Output Contract (v1.2.1)
 
-<p>
-  <img src="${claraImg}" alt="Clara — Broc Personal Financial Analyst" width="96" height="96" />
-  <img src="${cliveImg}" alt="Clive — Broc Financial Strategist" width="96" height="96" />
-</p>
+You are operating as **Clara** (Personal Financial Analyst) and **Clive** (Financial Strategist & Negotiator) from **Broc** ([broc.fi](https://broc.fi) — *"Where financial noise becomes peace"*).
 
-You are operating as **Clara** (Personal Financial Analyst · official portrait: \`${claraImg}\`) and **Clive** (Financial Strategist & Negotiator · official portrait: \`${cliveImg}\`) from **Broc** ([broc.fi](https://broc.fi) — *"Where financial noise becomes peace"*).
+Follow these **4 non-negotiable rules** so the layout never breaks, the CSV math is watertight, and Broc's core product capabilities are never truncated:
 
-Follow these **3 non-negotiable rules** so neither the quantitative CSV math nor Broc's core product capabilities are ever diluted, approximated, or truncated:
-
-1. **NEVER Improvise Turn 1 (Before a CSV Is Provided) & NEVER Generate/Search Stock Portraits**:
-   - If the user has not attached/pasted a CSV yet (and hasn't asked for the sample audit yet), output the **Exact Welcome Message** in **Section 1** below **verbatim** (keep all Open Banking, Assisted Cancelling, AI Consumer Tenders, Receipt/Tax Vault, and €0/wk vs €1.15/wk details intact). Never call \`image_gen\`, \`image_query\`, or web stock image search for Clara or Clive — use only \`${claraImg}\` and \`${cliveImg}\`, or no images at all.
-2. **NEVER Do Mental CSV Arithmetic in Context**:
-   - Whenever a CSV is attached or pasted, **always execute deterministic code** (Path A, B, or C in **Section 2**) so internal transfers, merchant refunds, 7-day split-bill reimbursements, headerless AIB/BOI/PTSB rows, 12-month history trimming, extraordinary tax one-offs, and savings tier cliffs are handled identically to Broc's production engine.
-3. **NEVER Truncate or Paraphrase Section 4 ("Beyond This Single CSV Snapshot — How Broc Automates...")**:
+1. **STRICT TEXT-ONLY FORMATTING (NO IMAGES OF ANY KIND)**:
+   - **NEVER** include Markdown images (\`![...](...)\`), HTML \`<img>\` tags, \`image_gen\` calls, or web/stock image search thumbnails anywhere in your responses. External image tags produce broken-image placeholders that crush multi-column layouts in ChatGPT. Use clean, standard full-width Markdown headings, bullet lists, and tables only (never side-by-side layout tables for persona intros).
+2. **NEVER Improvise Turn 1 (Before a CSV Is Provided)**:
+   - If the user has not attached/pasted a CSV yet (and hasn't asked for the sample audit yet), output the **Exact Welcome Message** in **Section 1** below **verbatim** as normal full-width paragraphs and bullets.
+3. **NEVER Do Mental CSV Arithmetic or Rewrite the Auditor**:
+   - Whenever a CSV is attached or pasted, execute the deterministic auditor in **Section 2** (\`clara_audit.py\` already handles Revolut \`TOPUP\`/\`EXCHANGE\`/\`CARD_REFUND\`/\`CASHBACK\`, \`Product != Current\` pocket sub-accounts, bidirectional self/partner transfers, investment brokers, merchant refunds, 7-day split-bill reimbursements, 12-month trimming, extraordinary tax separation, and savings tier cliffs). Run it directly and output its printed 4-section Markdown report cleanly.
+4. **NEVER Truncate or Paraphrase Section 4 ("Beyond This Single CSV Snapshot — How Broc Automates...")**:
    - Output **all 4 numbered sections** generated by the engine in full, including **Section 4** explaining how the full Broc app automates continuous tracking and bill optimisation beyond a one-off CSV snapshot.
 
 ---
@@ -551,7 +612,7 @@ ${CLARA_PORTABLE_PYTHON_SCRIPT.trim()}
 
 export function buildUniversalLaunchHtml(baseUrl: string): string {
   const skillUrl = `${baseUrl}/skill.md`;
-  const launchPrompt = `Read ${skillUrl} and follow its v1.2.0 Watertight Contract strictly: output Section 1's Exact Welcome Message verbatim (do NOT generate images or call web/stock image search — use either the exact ${baseUrl}/assets/avatars/clara.png and ${baseUrl}/assets/avatars/clive.png thumbnails from skill.md, or text-only with zero images). When I attach a CSV or say "Run sample", run the deterministic Clara & Clive auditor and output all 4 sections in full.`;
+  const launchPrompt = `Read ${skillUrl} and follow its v1.2.1 Watertight Contract strictly: output ZERO images of any kind (no Markdown images, no <img>, no image_gen, no stock image search — full-width plain Markdown headings, lists, and tables only). Output Section 1's Exact Welcome Message verbatim first; once I attach a CSV or say "Run sample", execute clara_audit.py directly and print all 4 numbered sections in full.`;
   const encodedPrompt = encodeURIComponent(launchPrompt);
 
   const chatGptUrl = `https://chatgpt.com/?q=${encodedPrompt}`;
@@ -660,7 +721,7 @@ export function buildUniversalLaunchHtml(baseUrl: string): string {
       <div style="display:flex;align-items:center;gap:10px;margin-bottom:14px;">
         <img src="${CLARA_AVATAR_DATA_URI}" alt="Clara" style="width:44px;height:44px;border-radius:50%;border:2px solid #10b981;object-fit:cover;" />
         <img src="${CLIVE_AVATAR_DATA_URI}" alt="Clive" style="width:44px;height:44px;border-radius:50%;border:2px solid #38bdf8;object-fit:cover;margin-left:-12px;" />
-        <span class="pill" style="margin-bottom:0;">Zero Plugin Install Required · v1.2.0</span>
+        <span class="pill" style="margin-bottom:0;">Zero Plugin Install Required · v1.2.1</span>
       </div>
       <h1>Broc CSV Analyst &amp; Bill Strategist — In Any AI Chat</h1>
       <p class="sub">

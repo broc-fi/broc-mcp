@@ -152,6 +152,7 @@ async function runVerification() {
     assert.equal(skillResp.status, 200);
     const skillText = await skillResp.text();
     assert.ok(skillText.includes('Clara') && skillText.includes('Clive') && skillText.includes('clara_audit.py'));
+    assert.ok(!skillText.includes('<img '), 'skill.md must not include external HTML img tags that break ChatGPT flexbox');
 
     const claraPngResp = await fetch(`${baseUrl}/assets/avatars/clara.png`);
     assert.equal(claraPngResp.status, 200);
@@ -332,6 +333,30 @@ async function runVerification() {
 
     const pySavMd = execFileSync(pyCmd, [pyPath, savPath], { encoding: 'utf8', timeout: 5000 });
     assert.ok(pySavMd.includes('Savings Statement Audit') && pySavMd.includes('33% Irish DIRT'));
+
+    // Verify Revolut TOPUP, EXCHANGE, Pocket sub-accounts, Trading 212, and bidirectional self/partner transfers
+    const revEdgePath = path.join(tmpDir, 'revolut_edges.csv');
+    fs.writeFileSync(
+      revEdgePath,
+      [
+        'Type,Product,Started Date,Completed Date,Description,Amount,Fee,Currency,State,Balance',
+        'TOPUP,Current,2026-10-01 08:00:00,2026-10-01 08:01:00,Payment from AIB,2000.00,0.00,EUR,COMPLETED,5000.00',
+        'EXCHANGE,Current,2026-10-02 09:00:00,2026-10-02 09:01:00,EUR to GBP,-300.00,0.00,EUR,COMPLETED,4700.00',
+        'TRANSFER,Pocket,2026-10-03 10:00:00,2026-10-03 10:01:00,Holiday Pocket,500.00,0.00,EUR,COMPLETED,500.00',
+        'CARD_PAYMENT,Current,2026-10-04 12:00:00,2026-10-04 12:05:00,Trading 212,-600.00,0.00,EUR,COMPLETED,4100.00',
+        'TRANSFER,Current,2026-10-05 13:00:00,2026-10-05 13:01:00,To John Murphy,-400.00,0.00,EUR,COMPLETED,3700.00',
+        'TRANSFER,Current,2026-10-08 13:00:00,2026-10-08 13:01:00,To John Murphy,-250.00,0.00,EUR,COMPLETED,3450.00',
+        'TRANSFER,Current,2026-10-12 13:00:00,2026-10-12 13:01:00,From John Murphy,650.00,0.00,EUR,COMPLETED,4100.00',
+        'TRANSFER,Current,2026-10-15 09:00:00,2026-10-15 09:05:00,Payroll Ireland Ltd,3500.00,0.00,EUR,COMPLETED,7600.00',
+        'CARD_PAYMENT,Current,2026-10-20 14:00:00,2026-10-20 14:10:00,Dunnes Stores,-120.00,0.00,EUR,COMPLETED,7480.00'
+      ].join('\n'),
+      'utf8'
+    );
+    const revEdgeJson = JSON.parse(execFileSync(pyCmd, [pyPath, '--json', revEdgePath], { encoding: 'utf8', timeout: 5000 }));
+    assert.equal(revEdgeJson.ok, true);
+    assert.equal(revEdgeJson.expense_tx_count, 1, 'TOPUP, EXCHANGE, Pocket, Trading 212 & bidirectional transfers must be stripped');
+    assert.equal(revEdgeJson.total_spend_eur, 120, 'Only real Dunnes Stores €120 spend should count');
+    assert.equal(revEdgeJson.closing_balance_eur, 7480, 'Closing balance must ignore Pocket sub-account balance');
 
     console.log('   ✓ Standalone clara-engine.mjs, Watertight clara_audit.py & dist/stdio.js binary passed');
   } catch (pyErr) {
