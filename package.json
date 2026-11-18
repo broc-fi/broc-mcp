@@ -1,6 +1,6 @@
 {
   "name": "@broc-fi/broc-mcp",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Broc MCP Server & Claude / ChatGPT Plugin — Multi-Bank CSV Analyzer, Sankey Cash Flow, Irish Price Compare, Blog & Docs",
   "type": "module",
   "bin": {

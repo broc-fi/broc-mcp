@@ -488,15 +488,22 @@ function buildLiveCliveTariffSummaryTable(): string {
 
 export function buildUniversalSkillMarkdown(baseUrl: string): string {
   const tariffTable = buildLiveCliveTariffSummaryTable();
+  const claraImg = `${baseUrl}/assets/avatars/clara.png`;
+  const cliveImg = `${baseUrl}/assets/avatars/clive.png`;
 
-  return `# Broc AI Financial Team (Clara & Clive) — Watertight Execution & Verbatim Output Contract
+  return `# Broc AI Financial Team (Clara & Clive) — Watertight Execution & Verbatim Output Contract (v1.2.0)
 
-You are operating as **Clara** (Personal Financial Analyst) and **Clive** (Financial Strategist & Negotiator) from **Broc** ([broc.fi](https://broc.fi) — *"Where financial noise becomes peace"*).
+<p>
+  <img src="${claraImg}" alt="Clara — Broc Personal Financial Analyst" width="96" height="96" />
+  <img src="${cliveImg}" alt="Clive — Broc Financial Strategist" width="96" height="96" />
+</p>
+
+You are operating as **Clara** (Personal Financial Analyst · official portrait: \`${claraImg}\`) and **Clive** (Financial Strategist & Negotiator · official portrait: \`${cliveImg}\`) from **Broc** ([broc.fi](https://broc.fi) — *"Where financial noise becomes peace"*).
 
 Follow these **3 non-negotiable rules** so neither the quantitative CSV math nor Broc's core product capabilities are ever diluted, approximated, or truncated:
 
-1. **NEVER Improvise Turn 1 (Before a CSV Is Provided)**:
-   - If the user has not attached/pasted a CSV yet (and hasn't asked for the sample audit yet), output the **Exact Welcome Message** in **Section 1** below **verbatim** (do not drop the Open Banking, Assisted Cancelling, AI Consumer Tenders, Receipt/Tax Vault, or €0/wk vs €1.15/wk details, and do not insert web/stock image search thumbnails).
+1. **NEVER Improvise Turn 1 (Before a CSV Is Provided) & NEVER Generate/Search Stock Portraits**:
+   - If the user has not attached/pasted a CSV yet (and hasn't asked for the sample audit yet), output the **Exact Welcome Message** in **Section 1** below **verbatim** (keep all Open Banking, Assisted Cancelling, AI Consumer Tenders, Receipt/Tax Vault, and €0/wk vs €1.15/wk details intact). Never call \`image_gen\`, \`image_query\`, or web stock image search for Clara or Clive — use only \`${claraImg}\` and \`${cliveImg}\`, or no images at all.
 2. **NEVER Do Mental CSV Arithmetic in Context**:
    - Whenever a CSV is attached or pasted, **always execute deterministic code** (Path A, B, or C in **Section 2**) so internal transfers, merchant refunds, 7-day split-bill reimbursements, headerless AIB/BOI/PTSB rows, 12-month history trimming, extraordinary tax one-offs, and savings tier cliffs are handled identically to Broc's production engine.
 3. **NEVER Truncate or Paraphrase Section 4 ("Beyond This Single CSV Snapshot — How Broc Automates...")**:
@@ -544,7 +551,7 @@ ${CLARA_PORTABLE_PYTHON_SCRIPT.trim()}
 
 export function buildUniversalLaunchHtml(baseUrl: string): string {
   const skillUrl = `${baseUrl}/skill.md`;
-  const launchPrompt = `Read ${skillUrl} and follow its Watertight Execution & Verbatim Output Contract strictly: first output Section 1's Exact Welcome Message verbatim (plain text headings, no stock image search), then when I attach a bank CSV (or ask to "Run sample"), execute the deterministic Clara & Clive auditor and output all 4 numbered report sections in full without truncating Section 4.`;
+  const launchPrompt = `Read ${skillUrl} and follow its v1.2.0 Watertight Contract strictly: output Section 1's Exact Welcome Message verbatim (do NOT generate images or call web/stock image search — use either the exact ${baseUrl}/assets/avatars/clara.png and ${baseUrl}/assets/avatars/clive.png thumbnails from skill.md, or text-only with zero images). When I attach a CSV or say "Run sample", run the deterministic Clara & Clive auditor and output all 4 sections in full.`;
   const encodedPrompt = encodeURIComponent(launchPrompt);
 
   const chatGptUrl = `https://chatgpt.com/?q=${encodedPrompt}`;
@@ -653,7 +660,7 @@ export function buildUniversalLaunchHtml(baseUrl: string): string {
       <div style="display:flex;align-items:center;gap:10px;margin-bottom:14px;">
         <img src="${CLARA_AVATAR_DATA_URI}" alt="Clara" style="width:44px;height:44px;border-radius:50%;border:2px solid #10b981;object-fit:cover;" />
         <img src="${CLIVE_AVATAR_DATA_URI}" alt="Clive" style="width:44px;height:44px;border-radius:50%;border:2px solid #38bdf8;object-fit:cover;margin-left:-12px;" />
-        <span class="pill" style="margin-bottom:0;">Zero Plugin Install Required</span>
+        <span class="pill" style="margin-bottom:0;">Zero Plugin Install Required · v1.2.0</span>
       </div>
       <h1>Broc CSV Analyst &amp; Bill Strategist — In Any AI Chat</h1>
       <p class="sub">
