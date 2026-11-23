@@ -11,14 +11,14 @@ export const LLMS_TXT = `# Broc
 
 > Where financial noise becomes peace. Broc is an AI-powered personal financial assistant and consumer procurement platform operated by Broc-AI Limited (Dublin, Ireland). Meet Clara (your personal financial analyst) and Clive (your personal financial strategist and negotiator) — a two-agent AI financial team that helps you understand your cash flow, optimise recurring bills, and build toward long-term financial goals.
 
-Broc connects to your bank accounts in 60 seconds via regulated read-only Open Banking (powered by Yapily) or accepts manual bank statement and receipt uploads. Nothing happens without your explicit approval: explore insights yourself, collaborate with Clara and Clive in real time, or review and approve Clive's recommendations in one tap.
+Broc connects to 2,000+ Irish and European bank accounts in 60 seconds via regulated read-only Open Banking (powered by Yapily) or accepts multi-account manual uploads across **CSV bank exports (\`.csv\`)**, **Excel spreadsheets (\`.xlsx\` / \`.xls\`)**, **PDF bank statements (\`.pdf\`)**, and **receipt images/PDFs** over multi-year histories (with automatic own-account transfer stripping). Nothing happens without your explicit approval: explore insights yourself, collaborate with Clara and Clive in real time, or review and approve Clive's recommendations in one tap.
 
 ## Core Pillars & Capabilities
 
 - **1. Understand (Led by Clara — Financial Analyst)**:
   - **Clara Baseline Insights**: Ask Clara anything about your spending and receive instant visual explanations backed by your actual numbers.
   - **Visual Cash Flow & Spend Pulse**: Interactive Sankey cash flow mapping of income, fixed bills, and discretionary spending.
-  - **Interactive Statement Ledger**: Connect via 60-second Open Banking or upload statements; filter, re-tag categories, and exclude one-off outliers inline.
+  - **Interactive Statement Ledger**: Connect via 60-second Open Banking or upload multi-account CSV (\`.csv\`), Excel (\`.xlsx\`), and PDF (\`.pdf\`) statements; filter, re-tag categories, and exclude one-off outliers inline.
   - **Receipt & Tax Vault**: Snap paper receipts or upload PDFs; Clara automatically extracts merchants, line items, and VAT logs.
 - **2. Optimise (Led by Clive — Strategist & Negotiator)**:
   - **Proactive Bill & Contract Auditing**: Monitors accounts for expired contracts, loyalty penalties, overcharges, and savings opportunities.
@@ -113,7 +113,7 @@ Monitors your accounts for expired contracts, overcharges, and savings opportuni
 
 - **Free Tier (€0 / week — Free Forever, no card required)**:
   - Your own personal AI team: Clive & Clara
-  - Manual bank statement & receipt uploads (Revolut, AIB, Bank of Ireland, PTSB, N26, Bunq, Monzo, Nationwide, generic CSVs)
+  - Multi-account bank statement & receipt uploads across CSV (\`.csv\`), Excel (\`.xlsx\` / \`.xls\`), PDF (\`.pdf\`), and receipt images (Revolut, AIB, Bank of Ireland, PTSB, N26, Bunq, Monzo, Wise, Nationwide, & arbitrary CSVs/XLSX)
   - Visual Sankey cash flow mapping & interactive statement ledger
   - Help Me Shop price finding & assisted cancelling
   - Custom budgets, spend limits & long-term goals
