@@ -79,8 +79,13 @@ export function createBrocHttpApp() {
   };
 
   // ─── Health & Multi-LLM Discovery ────────────────────────────────────────
+  const DEFAULT_OPENAI_CHALLENGE = 'PRB2pHvZJ-At77OExwk2L5hZQC1AywRHFWPzxwpEcmk';
   app.get('/.well-known/openai-apps-challenge', noStore, (_req: Request, res: Response) => {
-    const token = (process.env.OPENAI_APPS_CHALLENGE || '').trim();
+    const token = (
+      process.env.OPENAI_APPS_CHALLENGE !== undefined
+        ? process.env.OPENAI_APPS_CHALLENGE
+        : DEFAULT_OPENAI_CHALLENGE
+    ).trim();
     if (!token) {
       res.status(404).type('text/plain; charset=utf-8').send('OPENAI_APPS_CHALLENGE not configured');
       return;

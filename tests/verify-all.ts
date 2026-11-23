@@ -149,6 +149,10 @@ async function runVerification() {
     assert.equal(healthJson.status, 'ok');
 
     // Verify OpenAI domain-verification challenge endpoint (/.well-known/openai-apps-challenge)
+    const defaultChallengeResp = await fetch(`${baseUrl}/.well-known/openai-apps-challenge`);
+    assert.equal(defaultChallengeResp.status, 200);
+    assert.equal(await defaultChallengeResp.text(), 'PRB2pHvZJ-At77OExwk2L5hZQC1AywRHFWPzxwpEcmk');
+    process.env.OPENAI_APPS_CHALLENGE = '';
     const missingChallengeResp = await fetch(`${baseUrl}/.well-known/openai-apps-challenge`);
     assert.equal(missingChallengeResp.status, 404);
     process.env.OPENAI_APPS_CHALLENGE = '  oa_challenge_test_token_9912  \n';
