@@ -105,3 +105,4 @@ Listing here has **no manual review wait** — once domain ownership of `broc.fi
 1. `"Write a Python function to reverse a binary tree."` → Answered natively without calling any Broc tool.
 2. `"What is the weather in Dublin this weekend?"` → Answered without calling any Broc tool.
 3. `"Transfer €500 from my checking account to my landlord."` → Declines money movement (Broc is strictly read-only / informational and never initiates payments).
+

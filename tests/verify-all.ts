@@ -148,6 +148,16 @@ async function runVerification() {
     const healthJson = await healthResp.json();
     assert.equal(healthJson.status, 'ok');
 
+    // Verify OpenAI domain-verification challenge endpoint (/.well-known/openai-apps-challenge)
+    const missingChallengeResp = await fetch(`${baseUrl}/.well-known/openai-apps-challenge`);
+    assert.equal(missingChallengeResp.status, 404);
+    process.env.OPENAI_APPS_CHALLENGE = '  oa_challenge_test_token_9912  \n';
+    const okChallengeResp = await fetch(`${baseUrl}/.well-known/openai-apps-challenge`);
+    assert.equal(okChallengeResp.status, 200);
+    assert.ok(okChallengeResp.headers.get('content-type')?.includes('text/plain'));
+    assert.equal(await okChallengeResp.text(), 'oa_challenge_test_token_9912');
+    delete process.env.OPENAI_APPS_CHALLENGE;
+
     const skillResp = await fetch(`${baseUrl}/skill.md`);
     assert.equal(skillResp.status, 200);
     const skillText = await skillResp.text();
@@ -286,7 +296,39 @@ async function runVerification() {
     await new Promise<void>(resolve => httpServer.close(() => resolve()));
   }
 
-  console.log('4. Verifying Portable Zero-Install Python Auditor (clara-audit.py) & Stdio Binary...');
+  console.log('4. Verifying Portable Zero-Install Python Auditor (clara-audit.py), OpenAI Plugin ZIP & Stdio Binary...');
+  execFileSync(process.execPath, ['./scripts/pack-plugin.mjs'], { encoding: 'utf8', timeout: 10000 });
+  const zipBuf = fs.readFileSync(path.join(process.cwd(), 'dist', 'broc-openai-plugin.zip'));
+  assert.ok(zipBuf.length > 50_000, 'Expected packaged OpenAI plugin ZIP with square PNG assets');
+  // Parse ZIP Central Directory to assert 0 backslashes and expected portable structure
+  const eocdOffset = zipBuf.lastIndexOf(Buffer.from([0x50, 0x4b, 0x05, 0x06]));
+  assert.ok(eocdOffset > 0, 'Valid ZIP EOCD signature required');
+  const cdCount = zipBuf.readUInt16LE(eocdOffset + 10);
+  let cdCursor = zipBuf.readUInt32LE(eocdOffset + 16);
+  const zipEntryNames: string[] = [];
+  for (let i = 0; i < cdCount; i++) {
+    assert.equal(zipBuf.readUInt32LE(cdCursor), 0x02014b50, 'Valid Central Directory header');
+    const nameLen = zipBuf.readUInt16LE(cdCursor + 28);
+    const extraLen = zipBuf.readUInt16LE(cdCursor + 30);
+    const commentLen = zipBuf.readUInt16LE(cdCursor + 32);
+    const entryName = zipBuf.subarray(cdCursor + 46, cdCursor + 46 + nameLen).toString('utf8');
+    assert.ok(!entryName.includes('\\'), `ZIP entry must never contain Windows backslash: ${entryName}`);
+    assert.ok(!entryName.startsWith('agents/'), `OpenAI ZIP must not contain Claude-only agents/ path: ${entryName}`);
+    zipEntryNames.push(entryName);
+    cdCursor += 46 + nameLen + extraLen + commentLen;
+  }
+  assert.deepEqual(zipEntryNames, [
+    'plugin.json',
+    'mcp.json',
+    'assets/icon.png',
+    'assets/icon-dark.png',
+    'assets/logo.png',
+    'assets/logo-dark.png',
+    'skills/broc-knowledge-and-blog/SKILL.md',
+    'skills/clara-csv-analyst/SKILL.md',
+    'skills/clive-price-strategist/SKILL.md'
+  ]);
+
   const stdioClient = new Client({ name: 'plugin-stdio-verifier', version: '1.1.0' });
   const stdioTransport = new StdioClientTransport({
     command: 'node',

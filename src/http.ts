@@ -79,11 +79,20 @@ export function createBrocHttpApp() {
   };
 
   // ─── Health & Multi-LLM Discovery ────────────────────────────────────────
+  app.get('/.well-known/openai-apps-challenge', noStore, (_req: Request, res: Response) => {
+    const token = (process.env.OPENAI_APPS_CHALLENGE || '').trim();
+    if (!token) {
+      res.status(404).type('text/plain; charset=utf-8').send('OPENAI_APPS_CHALLENGE not configured');
+      return;
+    }
+    res.status(200).type('text/plain; charset=utf-8').send(token);
+  });
+
   app.get('/health', (_req: Request, res: Response) => {
     res.json({
       status: 'ok',
       service: 'broc-financial-mcp',
-      version: '1.2.2',
+      version: '1.2.3',
       security: {
         sessionIsolation: 'per-connection-namespace + 128-bit-opaque-rest-tokens',
         localFileReadDisabled: process.env.BROC_DISABLE_LOCAL_FILE_READ === '1'
@@ -112,7 +121,7 @@ export function createBrocHttpApp() {
     res.json({
       name: 'Broc MCP & Universal AI Chat Server (Clara & Clive)',
       tagline: 'Where financial noise becomes peace.',
-      version: '1.1.0',
+      version: '1.2.3',
       endpoints: {
         launchPadHtml: `${base}/launch`,
         universalZeroInstallSkill: `${base}/skill.md`,

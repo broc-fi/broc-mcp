@@ -1,7 +1,10 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import {
-  buildSampleAnalysisReport
+  buildSampleAnalysisReport,
+  parseCSVStatementText,
+  mergeMultipleParsedCSVs,
+  buildRealAnalysisReport
 } from './engines/csv-analyzer.js';
 import { buildSankeyCashFlow } from './engines/sankey-builder.js';
 import {
@@ -52,17 +55,18 @@ export interface CreateBrocMcpServerOptions {
 export function createBrocMcpServer(options: CreateBrocMcpServerOptions = {}): McpServer {
   const connectionNamespace = options.connectionNamespace || generateConnectionNamespace();
   const sessionScope: SessionScopeOptions = { namespace: connectionNamespace };
+  const allowLocalFiles = process.env.BROC_DISABLE_LOCAL_FILE_READ !== '1';
 
   const server = new McpServer(
     {
       name: 'broc-financial-mcp',
-      version: '1.1.0'
+      version: '1.2.3'
     },
     {
       instructions:
         'Broc AI Financial Assistant ("Where financial noise becomes peace" — broc.fi), featuring Clara (Personal Financial Analyst) and Clive (Financial Strategist & Negotiator). ' +
-        'When a user attaches, pastes, or links a bank CSV in chat, pass its content (`csvText`, `csvBase64`, `csvUrl`, or local `filePath`) to `analyze_bank_csv` (if a file is very large in a sandbox, you may pass multiple chunks with `appendToExistingSession: true` or keep Date/Description/Amount/Currency/Balance columns). ' +
-        'IMPORTANT: Always present all numbered sections returned by `analyze_bank_csv`, `get_cash_flow_sankey`, and `compare_prices` in full — never omit or truncate the final section explaining what the full Broc platform automates beyond a static snapshot (60s read-only Yapily Open Banking, Receipt & Irish Tax Relief Vault, Assisted Cancelling, AI Consumer Tenders, 1-tap approval, and Free €0/wk vs Standard €1.15/wk).'
+        `When a user attaches, pastes, or links a bank CSV in chat, pass its content (\`csvText\`, \`csvBase64\`, or \`csvUrl\`${allowLocalFiles ? ', or local `filePath`' : ''}) to \`analyze_bank_csv\` (if a file is very large in a sandbox, you may pass multiple chunks with \`appendToExistingSession: true\` or keep Date/Description/Amount/Currency/Balance columns). ` +
+        'IMPORTANT: Always present all numbered sections returned by `analyze_bank_csv`, `get_cash_flow_sankey`, and `compare_prices` in full — never omit or truncate the final section explaining what the full Broc platform automates beyond a static snapshot.'
     }
   );
 
@@ -205,12 +209,27 @@ export function createBrocMcpServer(options: CreateBrocMcpServerOptions = {}): M
     'openai/toolInvocation/invoked': 'Spending & Savings Audit complete'
   };
 
+  const csvFileItemSchema = allowLocalFiles
+    ? z.object({
+        fileName: z.string().optional(),
+        csvText: z.string().optional(),
+        csvBase64: z.string().optional(),
+        csvUrl: z.string().optional(),
+        filePath: z.string().optional()
+      })
+    : z.object({
+        fileName: z.string().optional(),
+        csvText: z.string().optional(),
+        csvBase64: z.string().optional(),
+        csvUrl: z.string().optional()
+      });
+
   server.registerTool(
     'analyze_bank_csv',
     {
       title: 'Analyze Bank Statement CSV (Clara)',
       description:
-        'Parses and audits one or more bank CSV statements shared in the chat window (supports Revolut, Revolut Savings, AIB Current/Savings/Credit Card, Bank of Ireland, PTSB, N26, Bunq, Monzo, Nationwide, and generic CSVs). Accepts raw `csvText`, base64 `csvBase64`, an HTTPS `csvUrl`, `csvFiles`, or local `filePath` (stdio). Strips own-account transfers, nets refunds, computes 50/30/20 splits, audits overlapping subscriptions & savings tier cliffs, generates ranked EUR savings levers for Clive, and explains how Broc helps.',
+        `Parses and audits one or more bank CSV statements shared in the chat window (supports Revolut, Revolut Savings, AIB Current/Savings/Credit Card, Bank of Ireland, PTSB, N26, Bunq, Monzo, Nationwide, and generic CSVs). Accepts raw \`csvText\`, base64 \`csvBase64\`, an HTTPS \`csvUrl\`, or \`csvFiles\`${allowLocalFiles ? ' (plus local `filePath` in stdio mode)' : ''}. Strips own-account transfers, nets refunds, computes 50/30/20 splits, audits overlapping subscriptions & savings tier cliffs, generates ranked EUR savings levers for Clive, and stores the parsed statement in your isolated ephemeral session.`,
       inputSchema: {
         csvText: z
           .string()
@@ -228,20 +247,16 @@ export function createBrocMcpServer(options: CreateBrocMcpServerOptions = {}): M
           .string()
           .optional()
           .describe('Optional filename hint (e.g. "revolut_oct2026.csv" or "aib_current.csv").'),
-        filePath: z
-          .string()
-          .optional()
-          .describe('Optional local filesystem path to a CSV file (for local stdio mode only).'),
+        ...(allowLocalFiles
+          ? {
+              filePath: z
+                .string()
+                .optional()
+                .describe('Optional local filesystem path to a CSV file (for local stdio mode only).')
+            }
+          : {}),
         csvFiles: z
-          .array(
-            z.object({
-              fileName: z.string().optional(),
-              csvText: z.string().optional(),
-              csvBase64: z.string().optional(),
-              csvUrl: z.string().optional(),
-              filePath: z.string().optional()
-            })
-          )
+          .array(csvFileItemSchema)
           .optional()
           .describe('Optional array of multiple CSV statements (e.g. Current Account + Credit Card) to merge and analyze together.'),
         sessionId: z
@@ -251,22 +266,23 @@ export function createBrocMcpServer(options: CreateBrocMcpServerOptions = {}): M
         appendToExistingSession: z
           .boolean()
           .optional()
-          .describe('Set true to merge this CSV (or CSV chunk) into statements already loaded in your session instead of replacing it.')
+          .describe('Set true to combine this CSV (or CSV chunk) with statements already loaded in your current session.')
       },
       annotations: {
         readOnlyHint: false,
         destructiveHint: false,
-        openWorldHint: false
+        openWorldHint: true
       },
       _meta: spendingWidgetMeta
     },
     async args => {
+      const rawArgs = args as Record<string, unknown>;
       const resolved = await resolveChatCsvInputs({
         csvText: args.csvText,
         csvBase64: args.csvBase64,
         csvUrl: args.csvUrl,
         fileName: args.fileName,
-        filePath: args.filePath,
+        filePath: typeof rawArgs.filePath === 'string' ? rawArgs.filePath : undefined,
         csvFiles: args.csvFiles
       });
 
@@ -364,7 +380,7 @@ export function createBrocMcpServer(options: CreateBrocMcpServerOptions = {}): M
       annotations: {
         readOnlyHint: true,
         destructiveHint: false,
-        openWorldHint: false
+        openWorldHint: true
       },
       _meta: sankeyWidgetMeta
     },
@@ -382,33 +398,31 @@ export function createBrocMcpServer(options: CreateBrocMcpServerOptions = {}): M
             content: [{ type: 'text', text: resolved.errorMessage }]
           };
         }
-        const ingested = ingestCSVStatements(
-          {
-            sessionId: args.sessionId,
-            csvFiles: resolved.items
-          },
-          sessionScope
-        );
-        if (!ingested.ok || !ingested.report) {
+        const parsedItems = resolved.items
+          .map(item => parseCSVStatementText(item.csvText || '', item.fileName || 'statement.csv'))
+          .filter(p => p.ok);
+        if (parsedItems.length === 0) {
           return {
             isError: true,
-            content: [{ type: 'text', text: ingested.errorMessage || 'Failed to parse CSV for Sankey Cash Flow.' }]
+            content: [{ type: 'text', text: 'Failed to parse CSV statement for Sankey Cash Flow.' }]
           };
         }
-        const sankey = buildSankeyCashFlow(ingested.report, ingested.parsed);
+        const mergedParsed = parsedItems.length === 1 ? parsedItems[0] : mergeMultipleParsedCSVs(parsedItems);
+        const report = buildRealAnalysisReport(mergedParsed);
+        const sankey = buildSankeyCashFlow(report, mergedParsed);
         const bridge = buildBrocPersonalizedBridgeMarkdown({
-          bankLabel: ingested.report.bankLabel || ingested.report.fileName,
-          periodLabel: ingested.report.periodLabel,
-          txCount: ingested.report.txCount,
-          monthlySavingsEur: ingested.report.totalMonthlySavings,
-          annualSavingsEur: ingested.report.totalAnnualSavings,
-          currencySymbol: ingested.report.currencySymbol,
+          bankLabel: report.bankLabel || report.fileName,
+          periodLabel: report.periodLabel,
+          txCount: report.txCount,
+          monthlySavingsEur: report.totalMonthlySavings,
+          annualSavingsEur: report.totalAnnualSavings,
+          currencySymbol: report.currencySymbol,
           isSample: false,
           contextType: 'sankey'
         });
         return {
           content: [{ type: 'text', text: `${sankey.markdownSummary}\n\n${bridge}` }],
-          structuredContent: { sessionId: ingested.sessionId, isSample: false, sankey },
+          structuredContent: { sessionId: args.sessionId || 'preview', isSample: false, sankey },
           _meta: sankeyWidgetMeta
         };
       }
@@ -653,7 +667,7 @@ export function createBrocMcpServer(options: CreateBrocMcpServerOptions = {}): M
       annotations: {
         readOnlyHint: true,
         destructiveHint: false,
-        openWorldHint: true
+        openWorldHint: false
       }
     },
     async args => {
@@ -712,13 +726,13 @@ export function createBrocMcpServer(options: CreateBrocMcpServerOptions = {}): M
     {
       title: 'Search & Read Broc Documentation',
       description:
-        'Retrieves official Broc documentation explaining Broc’s purpose ("Where financial noise becomes peace"), Clara & Clive AI personas, Free (€0/wk) vs Standard (€1.15/wk) pricing, Open Banking security (Yapily) & EU GDPR privacy policy, Terms of Service, Financial Disclaimer, founders, and official links.',
+        'Retrieves Broc platform documentation explaining Broc’s purpose ("Where financial noise becomes peace"), Clara & Clive AI capabilities, Open Banking security (Yapily) & EU GDPR privacy policy, Terms of Service, Financial Disclaimer, founders, and verified platform links.',
       inputSchema: {
         topic: z
           .string()
           .optional()
           .describe(
-            'Topic ID or search query: "overview", "ai-team", "pricing", "security-gdpr", "terms-disclaimer", "team-links", "llms-full", "all", or any free-text question (e.g. "what is Broc", "refund policy", "Yapily", "who founded Broc").'
+            'Topic ID or search query: "overview", "ai-team", "pricing", "security-gdpr", "terms-disclaimer", "team-links", "llms-full", "all", or any free-text question (e.g. "what is Broc", "Yapily security", "GDPR data residency", "who founded Broc").'
           )
       },
       annotations: {
