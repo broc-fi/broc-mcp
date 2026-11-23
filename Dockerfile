@@ -22,10 +22,7 @@ COPY package.json package-lock.json* ./
 RUN npm install --omit=dev && npm cache clean --force
 
 COPY --from=builder /app/dist ./dist
-COPY .claude-plugin ./.claude-plugin
-COPY .codex-plugin ./.codex-plugin
 COPY skills ./skills
-COPY agents ./agents
 
 EXPOSE 8080
 CMD ["node", "dist/http.js"]
