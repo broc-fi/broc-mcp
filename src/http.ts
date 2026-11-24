@@ -97,7 +97,7 @@ export function createBrocHttpApp() {
     res.json({
       status: 'ok',
       service: 'broc-financial-mcp',
-      version: '1.2.5',
+      version: '1.2.6',
       security: {
         sessionIsolation: 'per-connection-namespace + 128-bit-opaque-rest-tokens',
         localFileReadDisabled: process.env.BROC_DISABLE_LOCAL_FILE_READ === '1'
@@ -126,7 +126,7 @@ export function createBrocHttpApp() {
     res.json({
       name: 'Broc MCP & Universal AI Chat Server (Clara & Clive)',
       tagline: 'Where financial noise becomes peace.',
-      version: '1.2.5',
+      version: '1.2.6',
       endpoints: {
         launchPadHtml: `${base}/launch`,
         universalZeroInstallSkill: `${base}/skill.md`,

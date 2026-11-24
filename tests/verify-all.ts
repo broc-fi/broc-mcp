@@ -59,6 +59,51 @@ async function runVerification() {
   assert.equal(savReport.isSavingsStatement, true);
   assert.equal(savReport.opportunities[0].title, 'Optimise Tiered Savings Cliff');
 
+  // Regression: Revolut Type=TOPUP SEPA salary ("Payment from Optum" x3 = €18,199) + AIB "*TPP OPTUM" + Category="Transfers"
+  const REVOLUT_OPTUM_SALARY_CSV = [
+    'Type,Product,Started Date,Completed Date,Description,Amount,Fee,Currency,State,Balance',
+    'TOPUP,Current,2026-08-28 08:00:00,2026-08-28 08:05:00,Payment from Optum,6066.33,0.00,EUR,COMPLETED,9100.00',
+    'TOPUP,Current,2026-09-02 09:00:00,2026-09-02 09:01:00,Payment from AIB,2000.00,0.00,EUR,COMPLETED,11100.00',
+    'TOPUP,Current,2026-09-05 10:00:00,2026-09-05 10:01:00,Top-Up by *4821,500.00,0.00,EUR,COMPLETED,11600.00',
+    'TOPUP,Current,2026-09-28 08:00:00,2026-09-28 08:05:00,Payment from Optum,6066.33,0.00,EUR,COMPLETED,14200.00',
+    'TOPUP,Current,2026-10-28 08:00:00,2026-10-28 08:05:00,Payment from Optum,6066.34,0.00,EUR,COMPLETED,16800.00',
+    'TRANSFER,Current,2026-10-12 18:00:00,2026-10-12 18:01:00,From Sarah Dinner Split,417.00,0.00,EUR,COMPLETED,17217.00',
+    'CARD_PAYMENT,Current,2026-08-01 12:00:00,2026-08-01 12:05:00,Dublin Letting Rent,-1800.00,0.00,EUR,COMPLETED,7300.00',
+    'CARD_PAYMENT,Current,2026-09-01 12:00:00,2026-09-01 12:05:00,Dublin Letting Rent,-1800.00,0.00,EUR,COMPLETED,9300.00',
+    'CARD_PAYMENT,Current,2026-10-31 12:00:00,2026-10-31 12:05:00,Dunnes Stores,-450.00,0.00,EUR,COMPLETED,16767.00'
+  ].join('\n');
+  const parsedOptumRev = parseCSVStatementText(REVOLUT_OPTUM_SALARY_CSV, 'revolut_optum.csv');
+  assert.equal(parsedOptumRev.ok, true);
+  const optumRevReport = buildRealAnalysisReport(parsedOptumRev);
+  assert.equal(Math.round(optumRevReport.totalIncome), 18616, 'Must include €18,199 Optum TOPUP salary + €417 peer credit while stripping Payment from AIB & card Top-Up');
+  assert.equal(optumRevReport.incomeSources?.[0]?.name, 'Optum');
+  assert.equal(Math.round(optumRevReport.incomeSources?.[0]?.total || 0), 18199);
+  assert.equal(optumRevReport.incomeSources?.[0]?.count, 3);
+
+  const AIB_TPP_OPTUM_CSV = [
+    'Posted Account,Posted Transactions Date,Description1,Debit Amount,Credit Amount,Balance,Transaction Type',
+    '93112281,28/08/2026,*TPP OPTUM,,6066.33,8200.00,Credit',
+    '93112281,28/09/2026,*TPP OPTUM,,6066.33,12400.00,Credit',
+    '93112281,28/10/2026,*TPP OPTUM,,6066.34,16500.00,Credit',
+    '93112281,30/10/2026,VDP-DUNNES STORES,220.00,,16280.00,Debit'
+  ].join('\n');
+  const parsedAibOptum = parseCSVStatementText(AIB_TPP_OPTUM_CSV, 'aib_current.csv');
+  assert.equal(parsedAibOptum.ok, true);
+  const aibOptumReport = buildRealAnalysisReport(parsedAibOptum);
+  assert.equal(Math.round(aibOptumReport.totalIncome), 18199, 'AIB *TPP OPTUM SEPA payroll must never be stripped as own-account transfer');
+  assert.equal(aibOptumReport.incomeSources?.[0]?.name, 'Optum');
+
+  const REV_CONSOLIDATED_TRANSFERS_SALARY = [
+    'Date,Description,Category,Amount,Currency',
+    '2026-08-28,Transfer from Optum,Transfers,6066.33,EUR',
+    '2026-09-28,Transfer from Optum,Transfers,6066.33,EUR',
+    '2026-10-28,Transfer from Optum,Transfers,6066.34,EUR',
+    '2026-10-29,Tesco,Groceries,-180.00,EUR'
+  ].join('\n');
+  const parsedConsOptum = parseCSVStatementText(REV_CONSOLIDATED_TRANSFERS_SALARY, 'consolidated.csv');
+  assert.equal(parsedConsOptum.ok, true);
+  assert.equal(Math.round(buildRealAnalysisReport(parsedConsOptum).totalIncome), 18199, 'Unilateral Category=Transfers incoming salary must be preserved');
+
   // Verify Windows-1252 € (0x80) and UTF-16LE BOM decoding
   const cp1252Buf = Buffer.from([0x41, 0x6d, 0x74, 0x3a, 0x20, 0x80, 0x35, 0x30]); // "Amt: €50" in Windows-1252
   assert.equal(decodeCsvBuffer(cp1252Buf), 'Amt: €50');
@@ -440,16 +485,18 @@ async function runVerification() {
         'TRANSFER,Current,2026-10-05 13:00:00,2026-10-05 13:01:00,To John Murphy,-400.00,0.00,EUR,COMPLETED,3700.00',
         'TRANSFER,Current,2026-10-08 13:00:00,2026-10-08 13:01:00,To John Murphy,-250.00,0.00,EUR,COMPLETED,3450.00',
         'TRANSFER,Current,2026-10-12 13:00:00,2026-10-12 13:01:00,From John Murphy,650.00,0.00,EUR,COMPLETED,4100.00',
-        'TRANSFER,Current,2026-10-15 09:00:00,2026-10-15 09:05:00,Payroll Ireland Ltd,3500.00,0.00,EUR,COMPLETED,7600.00',
-        'CARD_PAYMENT,Current,2026-10-20 14:00:00,2026-10-20 14:10:00,Dunnes Stores,-120.00,0.00,EUR,COMPLETED,7480.00'
+        'TOPUP,Current,2026-10-14 08:00:00,2026-10-14 08:05:00,Payment from Optum,6066.33,0.00,EUR,COMPLETED,10166.33',
+        'TRANSFER,Current,2026-10-15 09:00:00,2026-10-15 09:05:00,Payroll Ireland Ltd,3500.00,0.00,EUR,COMPLETED,13666.33',
+        'CARD_PAYMENT,Current,2026-10-20 14:00:00,2026-10-20 14:10:00,Dunnes Stores,-120.00,0.00,EUR,COMPLETED,13546.33'
       ].join('\n'),
       'utf8'
     );
     const revEdgeJson = JSON.parse(execFileSync(pyCmd, [pyPath, '--json', revEdgePath], { encoding: 'utf8', timeout: 5000 }));
     assert.equal(revEdgeJson.ok, true);
-    assert.equal(revEdgeJson.expense_tx_count, 1, 'TOPUP, EXCHANGE, Pocket, Trading 212 & bidirectional transfers must be stripped');
+    assert.equal(revEdgeJson.expense_tx_count, 1, 'Own-bank TOPUP, EXCHANGE, Pocket, Trading 212 & bidirectional transfers must be stripped');
     assert.equal(revEdgeJson.total_spend_eur, 120, 'Only real Dunnes Stores €120 spend should count');
-    assert.equal(revEdgeJson.closing_balance_eur, 7480, 'Closing balance must ignore Pocket sub-account balance');
+    assert.equal(Math.round(revEdgeJson.total_inflow_eur), 9566, 'External TOPUP salary (Optum €6,066.33) + Payroll (€3,500) must be preserved while Payment from AIB (€2,000) & From John Murphy (€650) are stripped');
+    assert.equal(revEdgeJson.closing_balance_eur, 13546.33, 'Closing balance must ignore Pocket sub-account balance');
 
     console.log('   ✓ Standalone clara-engine.mjs, Watertight clara_audit.py & dist/stdio.js binary passed');
   } catch (pyErr) {

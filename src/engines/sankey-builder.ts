@@ -54,10 +54,14 @@ export function buildSankeyCashFlow(
   const sym = report.currencySymbol || '€';
   const monthsCovered = Math.max(report.monthsCovered || 1, 0.25);
 
-  // Column 0: Income Sources (normalised to monthly)
+  // Column 0: Income Sources (normalised to monthly, aligned with 12-month window if trimmed)
   const incomeGroups = new Map<string, number>();
   if (parsed && parsed.incomeTxs && parsed.incomeTxs.length > 0) {
-    for (const inc of parsed.incomeTxs) {
+    const windowIncTxs =
+      report.isLongHistoryTrimmed && parsed.statementMaxDate
+        ? parsed.incomeTxs.filter(inc => inc.calDate.epochDay >= parsed.statementMaxDate!.epochDay - 365)
+        : parsed.incomeTxs;
+    for (const inc of windowIncTxs) {
       const desc = `${inc.merchant} ${inc.rawText}`.toLowerCase();
       let sourceLabel = 'Salary & Primary Income';
       if (/\b(child\s*benefit|social\s*protection|revenue|hap\b|grant|pension)\b/.test(desc)) {

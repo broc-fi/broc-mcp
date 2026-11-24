@@ -60,12 +60,13 @@ export function createBrocMcpServer(options: CreateBrocMcpServerOptions = {}): M
   const server = new McpServer(
     {
       name: 'broc-financial-mcp',
-      version: '1.2.5'
+      version: '1.2.6'
     },
     {
       instructions:
         'Broc AI Financial Assistant ("Where financial noise becomes peace" — broc.fi), featuring Clara (Personal Financial Analyst) and Clive (Financial Strategist & Negotiator). ' +
-        'ULTRA-FAST RULE FOR LARGE CSVs (>120 rows): NEVER type out hundreds of raw CSV rows token-by-token! If you have a local Python/JS code tool, group the statement in Python by `(YYYY-MM-15, cleaned_merchant, sign)` (keeping single items >=1000 ungrouped, skipping REVERTED/PENDING/TOPUP/EXCHANGE/Pocket rows) and pass a ~40-80 line 4-column `Date,Description,Amount,Count` CSV + `closingBalanceEur` to `analyze_bank_csv` (finishes in <5 seconds while preserving 100% exact totals, monthly trend chart, and transaction counts!). If you do not have a code tool, emit compact 3-column `Date,Description,Amount` lines. ' +
+        'ULTRA-FAST RULE FOR LARGE CSVs (>120 rows): NEVER type out hundreds of raw CSV rows token-by-token! If you have a local Python/JS code tool, group the statement in ONE single call by `(YYYY-MM-15, cleaned_merchant, sign)` (keeping single items >=1000 as `Count=1`) and pass a ~40-80 line 4-column `Date,Description,Amount,Count` CSV + `closingBalanceEur` to `analyze_bank_csv` (finishes in <5 seconds while preserving 100% exact totals, monthly trend chart, and transaction counts!). If you do not have a code tool, emit compact 3-column `Date,Description,Amount` lines. ' +
+        'CRITICAL INCOME & SALARY RULE: NEVER exclude incoming employer/payroll/SEPA credits (e.g. "Payment from Optum", "Optum", "*TPP ...") just because Revolut or a bank labels them `Type="TOPUP"` or `Category="Transfers"`! Always include ALL external positive inflows (`+Amount`); ONLY skip failed rows (`State` in `REVERTED`/`FAILED`/`DECLINED`/`PENDING`), currency `EXCHANGE` rows, Pocket/Vault moves, and card/own-bank self top-ups (`Top-Up by *`, `Apple/Google Pay Top-Up`, `Payment from AIB/BOI/PTSB`). ' +
         'NEVER pass `csvText` to `get_cash_flow_sankey` after calling `analyze_bank_csv` — pass `{}` or `sessionId` only! ' +
         'IMPORTANT: Always present all numbered sections returned by `analyze_bank_csv`, `get_cash_flow_sankey`, and `compare_prices` in full.'
     }
@@ -230,12 +231,12 @@ export function createBrocMcpServer(options: CreateBrocMcpServerOptions = {}): M
     {
       title: 'Analyze Bank Statement CSV (Clara)',
       description:
-        `Parses and audits bank CSV statements (Revolut, AIB, Bank of Ireland, PTSB, N26, Bunq, Monzo, Nationwide, generic CSVs)${allowLocalFiles ? ' or local `filePath`' : ''}. ULTRA-FAST MODE FOR >120 ROWS: Do NOT stream 500+ individual rows as tool output tokens! Use your local Python/JS analysis tool to group rows by (Month YYYY-MM-01, Merchant, +/-) into a ~40-80 line 4-column \`Date,Description,Amount,Count\` CSV (e.g. \`2026-10-15,Tesco,-320.40,11\`, keeping single items >=1000 as Count=1, excluding REVERTED/PENDING/TOPUP/EXCHANGE/Pocket rows) and pass \`closingBalanceEur\`. The server expands \`Count\` automatically with 100% exact EUR math, monthly trend charts, and txCount in <5s!`,
+        `Parses and audits bank CSV statements (Revolut, AIB, Bank of Ireland, PTSB, N26, Bunq, Monzo, Nationwide, generic CSVs)${allowLocalFiles ? ' or local `filePath`' : ''}. ULTRA-FAST MODE FOR >120 ROWS: Do NOT stream 500+ individual rows as tool output tokens! Use your local Python/JS analysis tool to group BOTH inflows (+Amount) and outflows (-Amount) in ONE single call by (Month YYYY-MM-15, Merchant/Payer, +/-) into a ~40-80 line 4-column \`Date,Description,Amount,Count\` CSV (keeping single items >=1000 as Count=1) and pass \`closingBalanceEur\`. CRITICAL: NEVER exclude employer/salary SEPA credits (e.g. "Payment from Optum", "*TPP ...") that Revolut/banks tag as Type="TOPUP" or Category="Transfers" — ONLY exclude REVERTED/FAILED/DECLINED/PENDING rows, EXCHANGE rows, Pocket/Vault sub-account moves, and card/own-bank self top-ups ("Top-Up by *", "Payment from AIB/BOI/PTSB").`,
       inputSchema: {
         csvText: z
           .string()
           .optional()
-          .describe('CSV statement text. For >120 rows, pass a pre-grouped 4-column "Date,Description,Amount,Count" CSV (~40-80 lines) so tool invocation completes in seconds.'),
+          .describe('CSV statement text. For >120 rows, pass a single pre-grouped 4-column "Date,Description,Amount,Count" CSV (~40-80 lines) including BOTH positive salary/income credits (+Amount) and negative expenses (-Amount).'),
         closingBalanceEur: z
           .number()
           .optional()

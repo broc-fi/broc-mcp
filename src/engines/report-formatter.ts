@@ -12,7 +12,18 @@ export function formatReportMarkdown(report: AnalysisReport, sessionId = 'defaul
     `- **Period Covered**: ${report.periodLabel} (${report.durationLabel}, normalized over ${report.monthsLabel})`,
     `- **Transactions Analysed**: ${report.txCount} net expenses`,
     `- **Normalized Monthly Spend**: **${formatMoney(report.monthlySpend, sym)}/mo** (${formatMoney(report.totalSpend, sym)} total in window)`,
-    `- **Normalized Monthly Inflow**: **${formatMoney(report.monthlyIncome, sym)}/mo**`,
+    `- **Normalized Monthly Inflow**: **${formatMoney(report.monthlyIncome, sym)}/mo**${
+      report.totalIncome > 0
+        ? ` (${formatMoney(report.totalIncome, sym)} total${
+            report.incomeSources && report.incomeSources.length > 0
+              ? ` — top sources: ${report.incomeSources
+                  .slice(0, 3)
+                  .map(s => `${s.name} ${formatMoney(s.total, sym)}${s.count > 1 ? ` ×${s.count}` : ''}`)
+                  .join(', ')}`
+              : ''
+          })`
+        : ''
+    }`,
     ...(report.closingBalance !== null
       ? [`- **Closing Balance**: **${formatMoney(report.closingBalance, sym)}**`]
       : []),

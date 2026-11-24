@@ -150,6 +150,7 @@ export interface AnalysisReport {
   monthlySpend: number;
   totalIncome: number;
   monthlyIncome: number;
+  incomeSources?: Array<{ name: string; total: number; monthlyAmount: number; count: number }>;
   closingBalance: number | null;
   totalMonthlySavings: number;
   totalAnnualSavings: number;
@@ -906,7 +907,7 @@ export function cleanMerchantName(primaryRaw: string, secondaryRaw: string, amou
     .replace(/^(?:POS|ATM)\d{1,2}[A-Z]{3}\s+/i, '')
     .replace(/^\*(?:MOBI|TPP|POS)\s+/i, '')
     .replace(/^(?:VDP|VDC|CNC|POS|DEB|CHG|BPM|FPO|CPT|TFR)[-\s]+/i, '')
-    .replace(/^(?:D\/D|DD|SO|STO|DIRECT DEBIT|STANDING ORDER|CARD PAYMENT TO|PAYMENT TO|TRANSFER TO|PURCHASE AT|CONTACTLESS)\s+/i, '')
+    .replace(/^(?:D\/D|DD|SO|STO|DIRECT DEBIT|STANDING ORDER|CARD PAYMENT TO|PAYMENT TO|PAYMENT FROM|TRANSFER TO|TRANSFER FROM|SEPA CREDIT FROM|PURCHASE AT|CONTACTLESS)\s+/i, '')
     .replace(/^(?:SQ|SUMUP|NYX|ZETTLE|IZ|PAYPAL|STRIPE|GOOGLE|CRV)\s*\*\s*/i, '')
     .replace(/^www\.([a-z0-9-]+)\.[a-z.]+\*.*$/i, '$1')
     .replace(/\*[A-Za-z\s]+$/, '')
@@ -937,8 +938,9 @@ export function cleanMerchantName(primaryRaw: string, secondaryRaw: string, amou
   return s || 'Card Spend';
 }
 
-const TRANSFER_REGEX = /\b(internal transfer|inter-account|between accounts|own account|top-?up|top\s+up|card topup|open banking top|revolut top|wise top|monzo top|monzo\.me|currency exchange|exchanged to|fx transfer|(?:to|from)\s+(?:instant\s+access\s+)?savings|instant\s+access\s+savings|flexible\s+cash\s+funds|pocket\s+withdrawal|(?:to|from)\s+pocket\b|to\s+(?:eur|gbp|usd|holiday|rainy|emergency|tax|wedding|car|home)?\s*(?:pocket|vault|saver|savings)|from\s+(?:pocket|vault|savings)|savings\s+(?:vault|pocket|deposit|transfer)|to\s+investment\s+account|revolut\s+digital\s+assets|stichting\s+degiro|degiro|trading\s*212|lightyear|vanguard|interactive brokers|ibkr|etoro|coinbase|payment\s*-\s*thank\s*you|direct\s*debit\s*-\s*thank\s*you|online\s*payment\s*-\s*thank\s*you)\b|^to\s+(?:eur|gbp|usd|chf|pln)\s+\S+|(?:^|\s)\*tpp\s+|(?:^|\s)\*mobi\s+joint\b|\bjoint\s+account\b/i;
+const TRANSFER_REGEX = /\b(internal transfer|inter-account|between accounts|own account|top-?up|top\s+up|card topup|open banking top|apple\s+pay\s+top|google\s+pay\s+top|auto\s+top-?up|easy\s+bank\s+transfer|revolut top|wise top|monzo top|monzo\.me|currency exchange|exchanged to|fx transfer|(?:to|from)\s+(?:instant\s+access\s+)?savings|instant\s+access\s+savings|flexible\s+cash\s+funds|pocket\s+withdrawal|(?:to|from)\s+pocket\b|to\s+(?:eur|gbp|usd|holiday|rainy|emergency|tax|wedding|car|home)?\s*(?:pocket|vault|saver|savings)|from\s+(?:pocket|vault|savings)|savings\s+(?:vault|pocket|deposit|transfer)|to\s+investment\s+account|revolut\s+digital\s+assets|stichting\s+degiro|degiro|trading\s*212|lightyear|vanguard|interactive brokers|ibkr|etoro|coinbase|payment\s*-\s*thank\s*you|direct\s*debit\s*-\s*thank\s*you|online\s*payment\s*-\s*thank\s*you)\b|^to\s+(?:eur|gbp|usd|chf|pln)\s+\S+|(?:^|\s)\*mobi\s+joint\b|\bjoint\s+account\b/i;
 const NEOBANK_SELF_FUND_REGEX = /^(monzo|revolut|wise|transferwise|bunq|n26)$/i;
+const OWN_BANK_SELF_TOPUP_REGEX = /^(?:(?:payment|transfer|top-?up|bank\s+transfer)\s+(?:from|to)\s+)?(?:aib|allied\s+irish\s+banks?|bank\s+of\s+ireland|boi|ptsb|permanent\s+tsb|ebs|ulster\s+bank|n26|bunq|monzo|starling|revolut|wise|transferwise|barclays|hsbc|natwest|lloyds|halifax|nationwide|santander)(?:\s+(?:ie|irl|uk|account|current|iban|plc|dac))?$/i;
 const EXPENSE_OVERRIDE_REGEX = /\b(rent|landlord|mortgage|home loan|loan repayment|vodafone|three|eir|gomo|clear\s*mobile|phonewatch|verisure|simplisafe|tesco|leap|tfi|electric|bord g[aá]is|airtricity|energia|virgin|sky|insurance|metal plan|premium plan|plus plan|ultra plan|revolut plan|account fee|monthly fee|stamp duty)\b/i;
 
 const SUBSCRIPTION_MERCHANT_REGEX = /\bdisney\s*\+|\b(netflix|spotify|hbo\s*max|disney\s*plus|disneyplus|apple\s*services|apple\.com\/bill|icloud|apple\s*music|youtube|amazon\s*prime|prime\s*video|audible|kindle|openai|chatgpt|claude|anthropic|github|microsoft\s*365|adobe|canva|notion|dropbox|google\s*(?:one|storage|play)|strava|whoop|patreon|substack|irish\s*times|nytimes|financial\s*times|playstation|xbox|nintendo|steam|now\s*tv|dazn|paramount|crunchyroll|flyefit|puregym|ben\s*dunne|westwood|gym|fitness|revolut\s*plan|metal\s*plan|premium\s*plan|plus\s*plan|render)\b/i;
@@ -952,39 +954,65 @@ function isInternalTransferFlow(
   csvCategory: string,
   rawType: string,
   holderTokens: { first: string; last: string } | null,
-  biDirEntities: Set<string>
+  biDirEntities: Set<string>,
+  isOutflow = true
 ): boolean {
   const text = `${merchant || ''} ${fullDesc || ''}`.trim();
+  const trimmedDesc = String(fullDesc || '').trim();
+  const trimmedMerchant = String(merchant || '').trim();
   const catHint = String(csvCategory || '').toLowerCase().trim();
   const typeHint = String(rawType || '').toLowerCase().trim();
 
   if (EXPENSE_OVERRIDE_REGEX.test(text)) return false;
 
-  if ((/^(main\s+account|spaces?)$/i.test(String(merchant || '').trim()) || /\bspaces?$/i.test(String(merchant || '').trim())) &&
-      /\b(?:debit|credit|outgoing|incoming)\s+transfer\b|\bspaces?\b/i.test(`${typeHint} ${fullDesc || ''}`)) {
+  if ((/^(main\s+account|spaces?)$/i.test(trimmedMerchant) || /\bspaces?$/i.test(trimmedMerchant)) &&
+      /\b(?:debit|credit|outgoing|incoming)\s+transfer\b|\bspaces?\b/i.test(`${typeHint} ${trimmedDesc}`)) {
     return true;
   }
 
-  if (typeHint === 'exchange' || typeHint === 'topup' || /top-?up/.test(typeHint) ||
-      /^(transfer|transfers|savings|exchange|topup|top up|top-up)$/.test(catHint) ||
+  if (typeHint === 'exchange' ||
+      /^(savings|exchange)$/.test(catHint) ||
       TRANSFER_REGEX.test(text) ||
-      TRANSFER_REGEX.test(String(fullDesc || '').trim()) ||
-      NEOBANK_SELF_FUND_REGEX.test(String(merchant || '').trim()) ||
-      NEOBANK_SELF_FUND_REGEX.test(String(fullDesc || '').trim())) {
+      TRANSFER_REGEX.test(trimmedDesc) ||
+      NEOBANK_SELF_FUND_REGEX.test(trimmedMerchant) ||
+      NEOBANK_SELF_FUND_REGEX.test(trimmedDesc) ||
+      OWN_BANK_SELF_TOPUP_REGEX.test(trimmedDesc) ||
+      OWN_BANK_SELF_TOPUP_REGEX.test(trimmedMerchant)) {
     return true;
+  }
+
+  if (isOutflow) {
+    if (typeHint === 'topup' || /top-?up/.test(typeHint) ||
+        /^(transfer|transfers|topup|top up|top-up)$/.test(catHint)) {
+      return true;
+    }
+  } else {
+    // On incoming credits, Revolut & EU banks use Type="TOPUP" or Category="Transfers" for SEPA employer salaries (e.g. Optum).
+    // Only treat incoming TOPUP/Transfers as internal when the description looks like a card/wallet/generic self-topup.
+    if ((typeHint === 'topup' || /top-?up/.test(typeHint) || /^(topup|top up|top-up)$/.test(catHint)) &&
+        (!trimmedDesc || /^(?:top-?up|card\s+top-?up|bank\s+transfer|money\s+added)$/i.test(trimmedDesc) || /\*\d{3,4}\b/.test(trimmedDesc))) {
+      return true;
+    }
   }
 
   if (holderTokens && holderTokens.first && holderTokens.last) {
     const low = text.toLowerCase();
     const lastPrefix = holderTokens.last.slice(0, Math.min(5, holderTokens.last.length));
-    if (low.includes(holderTokens.first) && low.includes(lastPrefix) &&
-        /^(?:to\s+|from\s+|payment\s+(?:to|from)\s+|transfer\s+(?:to|from)\s+|\*(?:tpp|mobi)\s+)/i.test(fullDesc.trim())) {
-      return true;
+    const prefixMatch = trimmedDesc.match(/^(?:to\s+|from\s+|payment\s+(?:to|from)\s+|transfer\s+(?:to|from)\s+|\*(?:tpp|mobi)\s+)(.+)$/i);
+    if (low.includes(holderTokens.first) && low.includes(lastPrefix) && prefixMatch) {
+      const counterpartyLead = prefixMatch[1]
+        .trim()
+        .toLowerCase()
+        .replace(/^(?:mr|mrs|ms|miss|dr)\.?\s+/, '');
+      const firstPrefix = holderTokens.first.slice(0, Math.min(3, holderTokens.first.length));
+      if (isOutflow || counterpartyLead.startsWith(firstPrefix) || counterpartyLead.startsWith(lastPrefix)) {
+        return true;
+      }
     }
   }
 
   if (biDirEntities && biDirEntities.size > 0) {
-    const m = String(fullDesc || '').trim().match(/^transfer\s+(?:to|from)\s+(.+)$/i);
+    const m = trimmedDesc.match(/^(?:transfer\s+(?:to|from)|payment\s+(?:to|from)|to|from)\s+(.+)$/i);
     if (m && biDirEntities.has(m[1].trim().toUpperCase())) {
       return true;
     }
@@ -1348,13 +1376,13 @@ export function parseCSVStatementText(rawText: string, fileName = 'statement.csv
   const transferFromCounts = new Map<string, number>();
   for (const item of rawParsedRows) {
     const desc = `${item.primaryMerchant} ${item.secondaryDesc}`.trim();
-    const mTo = desc.match(/^transfer\s+to\s+(.+)$/i);
-    if (mTo) {
+    const mTo = desc.match(/^(?:transfer\s+to|payment\s+to|to)\s+(.+)$/i);
+    if (mTo && item.signedAmount < 0) {
       const key = mTo[1].trim().toUpperCase();
       transferToCounts.set(key, (transferToCounts.get(key) || 0) + 1);
     }
-    const mFrom = desc.match(/^transfer\s+from\s+(.+)$/i);
-    if (mFrom) {
+    const mFrom = desc.match(/^(?:transfer\s+from|payment\s+from|from)\s+(.+)$/i);
+    if (mFrom && item.signedAmount > 0) {
       const key = mFrom[1].trim().toUpperCase();
       transferFromCounts.set(key, (transferFromCounts.get(key) || 0) + 1);
     }
@@ -1363,7 +1391,7 @@ export function parseCSVStatementText(rawText: string, fileName = 'statement.csv
   for (const [entity, toCnt] of transferToCounts.entries()) {
     const fromCnt = transferFromCounts.get(entity) || 0;
     const isCorporate = /\b(?:LIMITED|LTD|INC|GMBH|PLC|DAC)\b/.test(entity);
-    if ((isCorporate && toCnt >= 1 && fromCnt >= 1) || (toCnt >= 2 && fromCnt >= 2)) {
+    if (fromCnt >= 1 && ((isCorporate && toCnt >= 1) || toCnt >= 2 || fromCnt >= 2)) {
       biDirEntities.add(entity);
     }
   }
@@ -1447,7 +1475,7 @@ export function parseCSVStatementText(rawText: string, fileName = 'statement.csv
       const isExplicitRefund = /^(refund|card_refund)$/.test(cLower) || /^(refund|card_refund)$/.test(tLower);
       const isCashback = cLower === 'cashback' || tLower === 'cashback';
       const isCardBillRepayment = isCreditCardStatement && /\b(direct\s+debit|payment\s+received|online\s+payment|card\s+pymt|thank\s+you|autopay)\b/i.test(fullDesc);
-      const isTransferIn = isCardBillRepayment || isInternalTransferFlow(merchant, fullDesc, item.catStr, item.typeStr, holderTokens, biDirEntities);
+      const isTransferIn = isCardBillRepayment || isInternalTransferFlow(merchant, fullDesc, item.catStr, item.typeStr, holderTokens, biDirEntities, false);
 
       if (isTransferIn && DEDICATED_SAVINGS_WITHDRAWAL_REGEX.test(fullDesc)) {
         savingsFlowTxs.push({ calDate: item.calDate, signedAmount: -normalizedMag });
@@ -2219,6 +2247,24 @@ export function buildRealAnalysisReport(parsed: ParsedCSVResult): AnalysisReport
   const totalSpend = expenseTxs.reduce((s, t) => s + t.amount, 0);
   const totalIncome = windowIncome.reduce((s, t) => s + t.amount, 0);
 
+  const incomeSourceMap = new Map<string, { name: string; total: number; count: number }>();
+  for (const inc of windowIncome) {
+    const key = inc.merchant || 'Income';
+    const existingInc = incomeSourceMap.get(key) || { name: key, total: 0, count: 0 };
+    existingInc.total += inc.amount;
+    existingInc.count += 1;
+    incomeSourceMap.set(key, existingInc);
+  }
+  const incomeSources = Array.from(incomeSourceMap.values())
+    .sort((a, b) => b.total - a.total)
+    .slice(0, 6)
+    .map(src => ({
+      name: src.name,
+      total: Math.round(src.total * 100) / 100,
+      monthlyAmount: Math.round((src.total / Math.max(monthsCovered, 0.25)) * 100) / 100,
+      count: src.count
+    }));
+
   const catGroups = new Map<string, { key: string; total: number; txCount: number; merchantMap: Map<string, MerchantSummary> }>();
   const globalMerchants = new Map<string, MerchantSummary>();
 
@@ -2623,6 +2669,7 @@ export function buildRealAnalysisReport(parsed: ParsedCSVResult): AnalysisReport
     monthlySpend,
     totalIncome,
     monthlyIncome,
+    incomeSources,
     closingBalance: parsed.closingBalance,
     totalMonthlySavings,
     totalAnnualSavings: totalMonthlySavings * 12,

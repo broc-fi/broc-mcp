@@ -22,11 +22,15 @@ FX_TO_EUR = {"EUR": 1.0, "GBP": 1.18, "USD": 0.92, "CHF": 1.06, "PLN": 0.23, "SE
 
 INTERNAL_RE = re.compile(
     r"\\b(to pocket|from pocket|pocket withdrawal|vault|flexible cash|instant access savings|savings vault|auto-?save|"
-    r"exchanged to|currency exchange|fx transfer|top-?up|card topup|open banking top|revolut top|wise top|monzo top|"
+    r"exchanged to|currency exchange|fx transfer|top-?up|card topup|open banking top|apple pay top|google pay top|easy bank transfer|revolut top|wise top|monzo top|"
     r"internal transfer|inter-account|own account|between accounts|joint account|credit card payment|card repayment|revolut\\*\\*\\d+|"
     r"transfer to savings|transfer from savings|move to savings|to investment account|revolut digital assets|"
     r"degiro|stichting degiro|trading ?212|lightyear|vanguard|interactive brokers|ibkr|etoro|coinbase|"
     r"payment - thank you|direct debit - thank you|online payment - thank you)\\b|^to\\s+(?:eur|gbp|usd|chf|pln)\\b",
+    re.I,
+)
+OWN_BANK_TOPUP_RE = re.compile(
+    r"^(?:(?:payment|transfer|top-?up|bank\\s+transfer)\\s+(?:from|to)\\s+)?(?:aib|allied\\s+irish\\s+banks?|bank\\s+of\\s+ireland|boi|ptsb|permanent\\s+tsb|ebs|ulster\\s+bank|n26|bunq|monzo|starling|revolut|wise|transferwise|barclays|hsbc|natwest|lloyds|halifax|nationwide|santander)(?:\\s+(?:ie|irl|uk|account|current|iban|plc|dac))?$",
     re.I,
 )
 EXPENSE_OVERRIDE_RE = re.compile(
@@ -91,7 +95,7 @@ def parse_dt(s: str):
     return None
 
 def clean_merchant(desc: str) -> str:
-    m = re.sub(r"^(POS|VDC|VDP|CNC|DD|SO|TRC|CARD PAYMENT TO|PAYMENT TO|TO )\\s*[-:*]?\\s*", "", desc.strip(), flags=re.I)
+    m = re.sub(r"^(\\*(?:TPP|MOBI|POS)\\s+|(?:POS|VDC|VDP|CNC|DD|SO|TRC|CARD PAYMENT TO|PAYMENT TO|PAYMENT FROM|TRANSFER TO|TRANSFER FROM|SEPA CREDIT FROM|TO )\\s*[-:*]?\\s*)", "", desc.strip(), flags=re.I)
     m = re.sub(r"\\s+\\d{2}/\\d{2}(/\\d{2,4})?.*$", "", m)
     m = re.sub(r"\\s+#\\d+.*$", "", m).strip(" -_*")
     return (m[:44] or desc[:44] or "Transaction").strip()
@@ -226,12 +230,18 @@ def audit_files(paths):
             t_low = tx_type.lower()
             full = f"{desc} {tx_type}"
             if not EXPENSE_OVERRIDE_RE.search(full):
-                if t_low in ("exchange", "topup") or "topup" in t_low or "top-up" in t_low:
+                if t_low == "exchange" or tx_cat in ("savings", "exchange"):
                     continue
-                if tx_cat in ("transfer", "transfers", "savings", "exchange", "topup", "top up", "top-up"):
+                if INTERNAL_RE.search(desc) or OWN_BANK_TOPUP_RE.match(desc.strip()):
                     continue
-                if INTERNAL_RE.search(full) or re.match(r"^(revolut|monzo|wise|transferwise|bunq|n26)$", desc.strip(), re.I):
-                    continue
+                if eur < 0:
+                    if t_low == "topup" or "topup" in t_low or "top-up" in t_low or tx_cat in ("transfer", "transfers", "topup", "top up", "top-up"):
+                        continue
+                else:
+                    if (t_low == "topup" or "topup" in t_low or "top-up" in t_low or tx_cat in ("topup", "top up", "top-up")) and (
+                        not desc.strip() or re.match(r"^(?:top-?up|card\\s+top-?up|bank\\s+transfer|money\\s+added)$", desc.strip(), re.I) or re.search(r"\\*\\d{3,4}\\b", desc)
+                    ):
+                        continue
 
             raw_txs.append({"date": dt, "merchant": clean_merchant(desc), "desc": desc.strip(), "type_low": t_low, "cat_low": tx_cat, "full": full, "eur": eur})
 
@@ -439,6 +449,7 @@ def audit_files(paths):
         "expense_tx_count": len(expenses),
         "monthly_spend_eur": round(mo_spend, 2),
         "total_spend_eur": round(tot_spend, 2),
+        "total_inflow_eur": round(tot_inc, 2),
         "monthly_inflow_eur": round(mo_inc, 2),
         "closing_balance_eur": round(closing_bal, 2) if closing_bal is not None else None,
         "split_50_30_20": {"needs_pct": needs_pct, "wants_pct": wants_pct, "savings_pct": savings_pct},
