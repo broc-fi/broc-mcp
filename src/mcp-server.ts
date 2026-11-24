@@ -60,14 +60,14 @@ export function createBrocMcpServer(options: CreateBrocMcpServerOptions = {}): M
   const server = new McpServer(
     {
       name: 'broc-financial-mcp',
-      version: '1.2.4'
+      version: '1.2.5'
     },
     {
       instructions:
         'Broc AI Financial Assistant ("Where financial noise becomes peace" — broc.fi), featuring Clara (Personal Financial Analyst) and Clive (Financial Strategist & Negotiator). ' +
-        `FAST-PATH FOR LARGE CSVs (>100 rows): Never stream redundant columns (Started Date, Product, Fee, Currency, State, or per-row Balance) into \`csvText\` — emit compact 3-column \`Date,Description,Amount\` lines only (omitting REVERTED/PENDING/TOPUP/EXCHANGE rows if present) and pass the latest EUR balance in \`closingBalanceEur\`${allowLocalFiles ? ', or pass local `filePath` directly' : ''}. For >300 rows, send 200-row compact chunks with \`appendToExistingSession: true\`. ` +
-        'NEVER pass `csvText` to `get_cash_flow_sankey` after calling `analyze_bank_csv` — pass only `sessionId` (or `{}`) so the server reuses the loaded session instantly. ' +
-        'IMPORTANT: Always present all numbered sections returned by `analyze_bank_csv`, `get_cash_flow_sankey`, and `compare_prices` in full — never omit or truncate the final section explaining what the full Broc platform automates beyond a static snapshot.'
+        'ULTRA-FAST RULE FOR LARGE CSVs (>120 rows): NEVER type out hundreds of raw CSV rows token-by-token! If you have a local Python/JS code tool, group the statement in Python by `(YYYY-MM-15, cleaned_merchant, sign)` (keeping single items >=1000 ungrouped, skipping REVERTED/PENDING/TOPUP/EXCHANGE/Pocket rows) and pass a ~40-80 line 4-column `Date,Description,Amount,Count` CSV + `closingBalanceEur` to `analyze_bank_csv` (finishes in <5 seconds while preserving 100% exact totals, monthly trend chart, and transaction counts!). If you do not have a code tool, emit compact 3-column `Date,Description,Amount` lines. ' +
+        'NEVER pass `csvText` to `get_cash_flow_sankey` after calling `analyze_bank_csv` — pass `{}` or `sessionId` only! ' +
+        'IMPORTANT: Always present all numbered sections returned by `analyze_bank_csv`, `get_cash_flow_sankey`, and `compare_prices` in full.'
     }
   );
 
@@ -230,12 +230,12 @@ export function createBrocMcpServer(options: CreateBrocMcpServerOptions = {}): M
     {
       title: 'Analyze Bank Statement CSV (Clara)',
       description:
-        `Parses and audits one or more bank CSV statements shared in the chat window (Revolut, AIB, Bank of Ireland, PTSB, N26, Bunq, Monzo, Nationwide, and generic CSVs)${allowLocalFiles ? ' or local `filePath` in stdio mode' : ''}. PERFORMANCE RULE: If the CSV has >100 rows, DO NOT copy redundant columns into \`csvText\` — format \`csvText\` as compact 3-column \`Date,Description,Amount\` rows (skipping REVERTED/PENDING/TOPUP/EXCHANGE rows) and pass the latest EUR balance in \`closingBalanceEur\`; if >300 rows, send ~200 compact rows per call with \`appendToExistingSession: true\`. Strips own-account transfers, nets refunds, computes 50/30/20 splits, and stores the parsed statement in your isolated session.`,
+        `Parses and audits bank CSV statements (Revolut, AIB, Bank of Ireland, PTSB, N26, Bunq, Monzo, Nationwide, generic CSVs)${allowLocalFiles ? ' or local `filePath`' : ''}. ULTRA-FAST MODE FOR >120 ROWS: Do NOT stream 500+ individual rows as tool output tokens! Use your local Python/JS analysis tool to group rows by (Month YYYY-MM-01, Merchant, +/-) into a ~40-80 line 4-column \`Date,Description,Amount,Count\` CSV (e.g. \`2026-10-15,Tesco,-320.40,11\`, keeping single items >=1000 as Count=1, excluding REVERTED/PENDING/TOPUP/EXCHANGE/Pocket rows) and pass \`closingBalanceEur\`. The server expands \`Count\` automatically with 100% exact EUR math, monthly trend charts, and txCount in <5s!`,
       inputSchema: {
         csvText: z
           .string()
           .optional()
-          .describe('CSV statement text. For files >100 rows, emit compact 3-column "Date,Description,Amount" lines only to keep tool calls fast.'),
+          .describe('CSV statement text. For >120 rows, pass a pre-grouped 4-column "Date,Description,Amount,Count" CSV (~40-80 lines) so tool invocation completes in seconds.'),
         closingBalanceEur: z
           .number()
           .optional()

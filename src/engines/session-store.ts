@@ -119,6 +119,46 @@ function sanitizeClientLabel(raw?: string): string {
   return safe || 'default';
 }
 
+function expandGroupedCsvIfPresent(rawText: string): string {
+  const lines = rawText.split(/\r?\n/).filter(l => l.trim().length > 0);
+  if (lines.length < 2) return rawText;
+  const firstLow = lines[0].trim().toLowerCase();
+  const delim = firstLow.includes('|') && !firstLow.includes(',') ? '|' : ',';
+  const hdrCols = firstLow.split(delim).map(s => s.trim().replace(/^"|"$/g, ''));
+  if (hdrCols.length !== 4 || hdrCols[3] !== 'count' || !hdrCols[0].includes('date')) {
+    return rawText;
+  }
+
+  const out: string[] = ['Date,Description,Amount'];
+  for (let i = 1; i < lines.length; i++) {
+    const line = lines[i].trim();
+    const parts = line.split(delim);
+    if (parts.length < 4) continue;
+    const dt = parts[0].trim();
+    const countRaw = parseInt(parts[parts.length - 1].trim(), 10);
+    const amtRaw = parseFloat(parts[parts.length - 2].trim());
+    const desc = parts
+      .slice(1, parts.length - 2)
+      .join(delim)
+      .trim()
+      .replace(/^"|"$/g, '')
+      .replace(/"/g, '""');
+    if (!dt || !Number.isFinite(amtRaw)) continue;
+    const count = Number.isFinite(countRaw) && countRaw >= 1 ? Math.min(countRaw, 2000) : 1;
+    if (count === 1) {
+      out.push(`${dt},"${desc}",${amtRaw.toFixed(2)}`);
+    } else {
+      const unit = Math.round((amtRaw / count) * 100) / 100;
+      const remainder = Math.round((amtRaw - unit * (count - 1)) * 100) / 100;
+      for (let k = 0; k < count - 1; k++) {
+        out.push(`${dt},"${desc}",${unit.toFixed(2)}`);
+      }
+      out.push(`${dt},"${desc}",${remainder.toFixed(2)}`);
+    }
+  }
+  return out.join('\n');
+}
+
 function resolveLookupKey(rawSessionId: string | undefined, scope: SessionScopeOptions): string | null {
   if (scope.requireOpaqueToken) {
     const candidate = (rawSessionId || '').trim();
@@ -289,7 +329,7 @@ export function ingestCSVStatements(
       }
     }
 
-    const parsed = parseCSVStatementText(rawText, fileName);
+    const parsed = parseCSVStatementText(expandGroupedCsvIfPresent(rawText), fileName);
     parsedBatch.push(parsed);
   }
 
