@@ -60,7 +60,7 @@ export function createBrocMcpServer(options: CreateBrocMcpServerOptions = {}): M
   const server = new McpServer(
     {
       name: 'broc-financial-mcp',
-      version: '1.2.7'
+      version: '1.2.8'
     },
     {
       instructions:

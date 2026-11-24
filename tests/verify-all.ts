@@ -274,6 +274,7 @@ async function runVerification() {
     const widgetHtml = await fetch(`${baseUrl}/widgets/spending-dashboard`).then(r => r.text());
     assert.ok(widgetHtml.includes('data:image/jpeg;base64,'), 'Widget must embed official Clara thumbnail');
     assert.ok(widgetHtml.includes('AI Consumer Tenders') && widgetHtml.includes('Yapily'), 'Widget must embed un-truncatable Broc platform card');
+    assert.ok(widgetHtml.includes("method: 'ui/open-link'") && widgetHtml.includes('openExternal'), 'Widget must route external CTA clicks via MCP Apps ui/open-link & OpenAI openExternal');
 
     const engineMjsResp = await fetch(`${baseUrl}/clara-engine.mjs`);
     assert.equal(engineMjsResp.status, 200);

@@ -6,6 +6,8 @@ export const DUAL_BRIDGE_SCRIPT = `
 (function() {
   let rendered = false;
   let initReqId = 1;
+  let nextRpcId = 100;
+  const pendingOpenLinks = new Map();
 
   function notifyHeight() {
     const h = Math.ceil(document.documentElement.scrollHeight || document.body.scrollHeight || 480);
@@ -22,6 +24,81 @@ export const DUAL_BRIDGE_SCRIPT = `
       }, '*');
     } catch (_) {}
   }
+
+  function showLinkFallbackToast(url) {
+    let toast = document.getElementById('broc-link-toast');
+    if (!toast) {
+      toast = document.createElement('div');
+      toast.id = 'broc-link-toast';
+      toast.style.cssText = 'position:fixed;bottom:12px;left:50%;transform:translateX(-50%);background:#0f172a;color:#fff;padding:8px 14px;border-radius:999px;font-size:12px;font-weight:600;box-shadow:0 6px 20px rgba(0,0,0,0.22);z-index:9999;white-space:nowrap;';
+      document.body.appendChild(toast);
+    }
+    let copied = false;
+    try {
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+        navigator.clipboard.writeText(url).catch(function() {});
+        copied = true;
+      }
+    } catch (_) {}
+    toast.textContent = copied ? 'Link copied: ' + url : 'Visit: ' + url;
+    toast.style.display = 'block';
+    clearTimeout(toast.__hideTimer);
+    toast.__hideTimer = setTimeout(function() { toast.style.display = 'none'; }, 4000);
+  }
+
+  function openExternalUrl(url, ev) {
+    if (!url || !/^https?:\\/\\//i.test(url)) return;
+    const inIframe = (function() {
+      try { return window.self !== window.top; } catch (_) { return true; }
+    })();
+    if (!inIframe) return; // Top-level browser preview: let native <a target="_blank"> work
+
+    if (ev && typeof ev.preventDefault === 'function') {
+      ev.preventDefault();
+    }
+
+    // 1. OpenAI Apps SDK (ChatGPT window.openai.openExternal)
+    try {
+      if (window.openai && typeof window.openai.openExternal === 'function') {
+        window.openai.openExternal({ href: url });
+        return;
+      }
+    } catch (_) {}
+
+    // 2. Official MCP Apps JSON-RPC 2.0 request (Claude, ChatGPT MCP Apps, VS Code, Goose)
+    const rpcId = ++nextRpcId;
+    let settled = false;
+    const fallbackTimer = setTimeout(function() {
+      if (settled) return;
+      pendingOpenLinks.delete(rpcId);
+      // Try window.open in case sandbox includes allow-popups; otherwise show clipboard fallback
+      let win = null;
+      try { win = window.open(url, '_blank', 'noopener,noreferrer'); } catch (_) {}
+      if (!win) showLinkFallbackToast(url);
+    }, 900);
+
+    pendingOpenLinks.set(rpcId, function(isErr) {
+      settled = true;
+      clearTimeout(fallbackTimer);
+      pendingOpenLinks.delete(rpcId);
+      if (isErr) showLinkFallbackToast(url);
+    });
+
+    try {
+      window.parent.postMessage({
+        jsonrpc: '2.0',
+        id: rpcId,
+        method: 'ui/open-link',
+        params: { url: url }
+      }, '*');
+    } catch (_) {
+      clearTimeout(fallbackTimer);
+      pendingOpenLinks.delete(rpcId);
+      showLinkFallbackToast(url);
+    }
+  }
+
+  window.__BROC_OPEN_LINK__ = openExternalUrl;
 
   function deliverData(payload) {
     if (!payload || typeof payload !== 'object') return;
@@ -48,6 +125,14 @@ export const DUAL_BRIDGE_SCRIPT = `
   window.addEventListener('message', (event) => {
     const msg = event.data;
     if (!msg || typeof msg !== 'object') return;
+
+    // Handle ui/open-link responses from MCP Apps host
+    if (msg.jsonrpc === '2.0' && msg.id && pendingOpenLinks.has(msg.id)) {
+      const cb = pendingOpenLinks.get(msg.id);
+      const isErr = Boolean(msg.error || (msg.result && msg.result.isError));
+      cb(isErr);
+      return;
+    }
 
     // Reply to ui/initialize -> send ui/notifications/initialized
     if (msg.jsonrpc === '2.0' && msg.id === initReqId && msg.result) {
@@ -105,6 +190,16 @@ export const DUAL_BRIDGE_SCRIPT = `
         }
       }, '*');
     } catch (_) {}
+
+    // Delegate external <a href="https://..."> clicks through MCP Apps ui/open-link & OpenAI openExternal
+    document.addEventListener('click', (ev) => {
+      const anchor = ev.target && typeof ev.target.closest === 'function' ? ev.target.closest('a[href]') : null;
+      if (!anchor) return;
+      const href = anchor.getAttribute('href');
+      if (href && /^https?:\\/\\//i.test(href)) {
+        openExternalUrl(href, ev);
+      }
+    });
 
     if (typeof ResizeObserver !== 'undefined') {
       new ResizeObserver(() => notifyHeight()).observe(document.body);
@@ -274,6 +369,14 @@ export const SHARED_WIDGET_CSS = `
     text-decoration: none;
     font-size: 11.5px;
     font-weight: 700;
+    cursor: pointer;
+    transition: background 0.15s ease, transform 0.1s ease;
+  }
+  .broc-cta-link:hover {
+    background: #059669;
+  }
+  .broc-cta-link:active {
+    transform: scale(0.98);
   }
   .empty-state { padding: 28px; text-align: center; color: var(--muted); font-size: 13px; }
 `;
