@@ -194,6 +194,7 @@ export function ingestCSVStatements(
     sessionId?: string;
     csvFiles: Array<{ fileName?: string; csvText?: string; filePath?: string }>;
     appendToExistingSession?: boolean;
+    closingBalanceEur?: number;
   },
   scope: SessionScopeOptions = {}
 ): {
@@ -314,6 +315,9 @@ export function ingestCSVStatements(
 
   const toMerge = existing ? [existing.parsed, ...validParsed] : validParsed;
   const mergedParsed = mergeMultipleParsedCSVs(toMerge);
+  if (typeof params.closingBalanceEur === 'number' && Number.isFinite(params.closingBalanceEur)) {
+    mergedParsed.closingBalance = params.closingBalanceEur;
+  }
   const report = buildRealAnalysisReport(mergedParsed);
 
   if (!sessions.has(storageKey)) {

@@ -293,6 +293,49 @@ async function runVerification() {
     });
     assert.equal((c1Query.structuredContent as { totalMatched: number }).totalMatched, 1);
 
+    // 3d. Verify Cloud Run Container Recycle / Stale Mcp-Session-Id Recovery + 650-Row Compact CSV Speed
+    const compactRows = ['Date,Description,Amount', '2026-10-01,Payroll Ireland Ltd,4200.00'];
+    for (let i = 0; i < 650; i++) {
+      const day = String((i % 28) + 1).padStart(2, '0');
+      compactRows.push(`2026-10-${day},Tesco Store #${i},-12.50`);
+    }
+    const t0 = Date.now();
+    const staleSid = 'stale-cloudrun-session-99887766';
+    const recycledPost = await fetch(`${baseUrl}/mcp`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json, text/event-stream',
+        'Mcp-Session-Id': staleSid,
+        'Mcp-Protocol-Version': '2025-03-26'
+      },
+      body: JSON.stringify({
+        jsonrpc: '2.0',
+        id: 77,
+        method: 'tools/call',
+        params: {
+          name: 'analyze_bank_csv',
+          arguments: {
+            csvText: compactRows.join('\n'),
+            closingBalanceEur: 6450.25,
+            fileName: 'compact_650.csv'
+          }
+        }
+      })
+    });
+    assert.equal(recycledPost.status, 200, 'POST /mcp with stale Cloud Run Mcp-Session-Id must transparently recover');
+    assert.ok(recycledPost.headers.get('content-type')?.includes('application/json'), 'enableJsonResponse must return direct JSON');
+    const recycledJson = await recycledPost.json();
+    assert.equal(recycledJson.result.structuredContent.report.txCount, 650);
+    assert.equal(recycledJson.result.structuredContent.report.closingBalance, 6450.25);
+    assert.ok(Date.now() - t0 < 1500, '650-row MCP call must execute in well under 1.5s');
+
+    const staleGet = await fetch(`${baseUrl}/mcp`, {
+      method: 'GET',
+      headers: { Accept: 'text/event-stream', 'Mcp-Session-Id': 'unknown-sid-00001111' }
+    });
+    assert.equal(staleGet.status, 404, 'Unknown GET SSE session must return spec-compliant 404');
+
     await mcpClient1.close();
     await mcpClient2.close();
     console.log('   ✓ Multi-user MCP & REST session isolation + Zero-Install endpoints passed');

@@ -60,12 +60,13 @@ export function createBrocMcpServer(options: CreateBrocMcpServerOptions = {}): M
   const server = new McpServer(
     {
       name: 'broc-financial-mcp',
-      version: '1.2.3'
+      version: '1.2.4'
     },
     {
       instructions:
         'Broc AI Financial Assistant ("Where financial noise becomes peace" — broc.fi), featuring Clara (Personal Financial Analyst) and Clive (Financial Strategist & Negotiator). ' +
-        `When a user attaches, pastes, or links a bank CSV in chat, pass its content (\`csvText\`, \`csvBase64\`, or \`csvUrl\`${allowLocalFiles ? ', or local `filePath`' : ''}) to \`analyze_bank_csv\` (if a file is very large in a sandbox, you may pass multiple chunks with \`appendToExistingSession: true\` or keep Date/Description/Amount/Currency/Balance columns). ` +
+        `FAST-PATH FOR LARGE CSVs (>100 rows): Never stream redundant columns (Started Date, Product, Fee, Currency, State, or per-row Balance) into \`csvText\` — emit compact 3-column \`Date,Description,Amount\` lines only (omitting REVERTED/PENDING/TOPUP/EXCHANGE rows if present) and pass the latest EUR balance in \`closingBalanceEur\`${allowLocalFiles ? ', or pass local `filePath` directly' : ''}. For >300 rows, send 200-row compact chunks with \`appendToExistingSession: true\`. ` +
+        'NEVER pass `csvText` to `get_cash_flow_sankey` after calling `analyze_bank_csv` — pass only `sessionId` (or `{}`) so the server reuses the loaded session instantly. ' +
         'IMPORTANT: Always present all numbered sections returned by `analyze_bank_csv`, `get_cash_flow_sankey`, and `compare_prices` in full — never omit or truncate the final section explaining what the full Broc platform automates beyond a static snapshot.'
     }
   );
@@ -229,12 +230,16 @@ export function createBrocMcpServer(options: CreateBrocMcpServerOptions = {}): M
     {
       title: 'Analyze Bank Statement CSV (Clara)',
       description:
-        `Parses and audits one or more bank CSV statements shared in the chat window (supports Revolut, Revolut Savings, AIB Current/Savings/Credit Card, Bank of Ireland, PTSB, N26, Bunq, Monzo, Nationwide, and generic CSVs). Accepts raw \`csvText\`, base64 \`csvBase64\`, an HTTPS \`csvUrl\`, or \`csvFiles\`${allowLocalFiles ? ' (plus local `filePath` in stdio mode)' : ''}. Strips own-account transfers, nets refunds, computes 50/30/20 splits, audits overlapping subscriptions & savings tier cliffs, generates ranked EUR savings levers for Clive, and stores the parsed statement in your isolated ephemeral session.`,
+        `Parses and audits one or more bank CSV statements shared in the chat window (Revolut, AIB, Bank of Ireland, PTSB, N26, Bunq, Monzo, Nationwide, and generic CSVs)${allowLocalFiles ? ' or local `filePath` in stdio mode' : ''}. PERFORMANCE RULE: If the CSV has >100 rows, DO NOT copy redundant columns into \`csvText\` — format \`csvText\` as compact 3-column \`Date,Description,Amount\` rows (skipping REVERTED/PENDING/TOPUP/EXCHANGE rows) and pass the latest EUR balance in \`closingBalanceEur\`; if >300 rows, send ~200 compact rows per call with \`appendToExistingSession: true\`. Strips own-account transfers, nets refunds, computes 50/30/20 splits, and stores the parsed statement in your isolated session.`,
       inputSchema: {
         csvText: z
           .string()
           .optional()
-          .describe('Raw CSV text content from a bank statement attached or pasted in chat.'),
+          .describe('CSV statement text. For files >100 rows, emit compact 3-column "Date,Description,Amount" lines only to keep tool calls fast.'),
+        closingBalanceEur: z
+          .number()
+          .optional()
+          .describe('Optional latest closing account balance in EUR (use when emitting compact 3-column Date,Description,Amount rows without a Balance column).'),
         csvBase64: z
           .string()
           .optional()
@@ -297,7 +302,8 @@ export function createBrocMcpServer(options: CreateBrocMcpServerOptions = {}): M
         {
           sessionId: args.sessionId,
           csvFiles: resolved.items,
-          appendToExistingSession: args.appendToExistingSession
+          appendToExistingSession: args.appendToExistingSession,
+          closingBalanceEur: args.closingBalanceEur
         },
         sessionScope
       );
@@ -363,7 +369,7 @@ export function createBrocMcpServer(options: CreateBrocMcpServerOptions = {}): M
     {
       title: 'Generate Sankey Cash Flow Map (Clara)',
       description:
-        'Generates a normalized monthly Sankey Cash Flow diagram (Income Sources -> Account Hub -> Expense Categories & Net Surplus) from your isolated CSV session, a CSV shared in chat, or sample household data, including an interactive Sankey widget.',
+        'Generates a normalized monthly Sankey Cash Flow diagram (Income Sources -> Account Hub -> Expense Categories & Net Surplus) from your isolated CSV session or sample household data. IMPORTANT: If you already called `analyze_bank_csv` (or are calling both tools), DO NOT pass `csvText` here — pass only `sessionId` (or `{}`) so the server reuses the parsed session instantly without re-streaming the CSV.',
       inputSchema: {
         sessionId: z
           .string()
@@ -372,7 +378,7 @@ export function createBrocMcpServer(options: CreateBrocMcpServerOptions = {}): M
         csvText: z
           .string()
           .optional()
-          .describe('Optional raw CSV statement text if analyzing directly without calling analyze_bank_csv first.'),
+          .describe('Optional CSV text ONLY when calling get_cash_flow_sankey standalone without analyze_bank_csv. Omit whenever analyze_bank_csv was called.'),
         csvBase64: z.string().optional().describe('Optional base64-encoded CSV file content.'),
         csvUrl: z.string().optional().describe('Optional HTTPS URL to a CSV attachment.'),
         fileName: z.string().optional().describe('Optional filename hint when passing CSV data directly.')

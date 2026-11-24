@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHmac, randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -97,7 +97,7 @@ export function createBrocHttpApp() {
     res.json({
       status: 'ok',
       service: 'broc-financial-mcp',
-      version: '1.2.3',
+      version: '1.2.4',
       security: {
         sessionIsolation: 'per-connection-namespace + 128-bit-opaque-rest-tokens',
         localFileReadDisabled: process.env.BROC_DISABLE_LOCAL_FILE_READ === '1'
@@ -126,7 +126,7 @@ export function createBrocHttpApp() {
     res.json({
       name: 'Broc MCP & Universal AI Chat Server (Clara & Clive)',
       tagline: 'Where financial noise becomes peace.',
-      version: '1.2.3',
+      version: '1.2.4',
       endpoints: {
         launchPadHtml: `${base}/launch`,
         universalZeroInstallSkill: `${base}/skill.md`,
@@ -263,12 +263,16 @@ export function createBrocHttpApp() {
     res.type('text/html; charset=utf-8').send(buildPriceCompareWidgetHtml({ comparison }));
   });
 
-  // ─── Streamable HTTP MCP Endpoint (/mcp) with Per-Connection Isolation ───
+  // ─── Streamable HTTP MCP Endpoint (/mcp) with Per-Connection Isolation & Cloud Run Resilience ───
   const httpTransports = new Map<string, { transport: StreamableHTTPServerTransport; namespace: string }>();
+  const namespaceSecret = process.env.BROC_NAMESPACE_SECRET || 'broc-ephemeral-mcp-ns-v1';
+  const deriveSessionNamespace = (sid: string): string =>
+    `mcp_${createHmac('sha256', namespaceSecret).update(sid).digest('hex').slice(0, 32)}`;
 
   app.all('/mcp', noStore, async (req: Request, res: Response) => {
     try {
-      const sessionIdHeader = req.headers['mcp-session-id'] as string | undefined;
+      const rawHeader = req.headers['mcp-session-id'];
+      const sessionIdHeader = (Array.isArray(rawHeader) ? rawHeader[0] : rawHeader)?.trim();
 
       if (sessionIdHeader && httpTransports.has(sessionIdHeader)) {
         const existing = httpTransports.get(sessionIdHeader)!;
@@ -276,10 +280,23 @@ export function createBrocHttpApp() {
         return;
       }
 
-      if (req.method === 'POST' && !sessionIdHeader) {
-        const namespace = generateConnectionNamespace();
+      const isInitBody =
+        req.method === 'POST' &&
+        req.body &&
+        (Array.isArray(req.body)
+          ? req.body.some((m: { method?: string }) => m?.method === 'initialize')
+          : req.body.method === 'initialize');
+
+      if (req.method === 'POST' && (!sessionIdHeader || isInitBody)) {
+        if (sessionIdHeader) {
+          delete req.headers['mcp-session-id'];
+        }
+        const mintedSid = randomUUID();
+        const namespace = deriveSessionNamespace(mintedSid);
         const transport = new StreamableHTTPServerTransport({
-          sessionIdGenerator: () => randomUUID(),
+          sessionIdGenerator: () => mintedSid,
+          enableJsonResponse: true,
+          maxRequestBodySize: 15 * 1024 * 1024,
           onsessioninitialized: (sid: string) => {
             httpTransports.set(sid, { transport, namespace });
           }
@@ -298,11 +315,40 @@ export function createBrocHttpApp() {
         return;
       }
 
+      // Transparent Cloud Run scale-to-zero / multi-instance POST recovery:
+      // When Claude or ChatGPT holds an Mcp-Session-Id minted before a container recycle,
+      // fulfill POST tool/resource calls seamlessly using the session's deterministic namespace.
+      if (req.method === 'POST' && sessionIdHeader && /^[A-Za-z0-9_-]{8,128}$/.test(sessionIdHeader)) {
+        const namespace = deriveSessionNamespace(sessionIdHeader);
+        const recoveryTransport = new StreamableHTTPServerTransport({
+          sessionIdGenerator: undefined,
+          enableJsonResponse: true,
+          maxRequestBodySize: 15 * 1024 * 1024
+        });
+        res.setHeader('Mcp-Session-Id', sessionIdHeader);
+        const mcpServer = createBrocMcpServer({ connectionNamespace: namespace });
+        await mcpServer.connect(recoveryTransport);
+        await recoveryTransport.handleRequest(req, res, req.body);
+        return;
+      }
+
+      if (sessionIdHeader) {
+        res.status(404).json({
+          jsonrpc: '2.0',
+          error: {
+            code: -32001,
+            message: 'Session not found'
+          },
+          id: null
+        });
+        return;
+      }
+
       res.status(400).json({
         jsonrpc: '2.0',
         error: {
           code: -32000,
-          message: 'Bad Request: Missing or unknown Mcp-Session-Id. Send an initialize POST request to /mcp first.'
+          message: 'Bad Request: Missing Mcp-Session-Id. Send an initialize POST request to /mcp first.'
         },
         id: null
       });
