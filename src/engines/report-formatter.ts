@@ -10,15 +10,23 @@ export function formatReportMarkdown(report: AnalysisReport, sessionId = 'defaul
   const lines: string[] = [
     `## 1. Clara's Spending & Savings Audit — ${report.bankLabel || report.fileName}${report.isSample ? ' (Sample)' : ''}`,
     `- **Period Covered**: ${report.periodLabel} (${report.durationLabel}, normalized over ${report.monthsLabel})`,
-    `- **Transactions Analysed**: ${report.txCount} net expenses`,
-    `- **Normalized Monthly Spend**: **${formatMoney(report.monthlySpend, sym)}/mo** (${formatMoney(report.totalSpend, sym)} total in window)`,
+    `- **Transactions Analysed**: ${report.txCount} net expenses${
+      report.excludedTransferCount && report.excludedTransferCount > 0
+        ? ` (${report.excludedTransferCount} internal/FX/crypto/savings transfers excluded cleanly)`
+        : ''
+    }`,
+    `- **Normalized Monthly Spend**: **${formatMoney(report.monthlySpend, sym)}/mo** (${formatMoney(report.totalSpend, sym)} total over ${report.monthsLabel})`,
     `- **Normalized Monthly Inflow**: **${formatMoney(report.monthlyIncome, sym)}/mo**${
       report.totalIncome > 0
         ? ` (${formatMoney(report.totalIncome, sym)} total${
             report.incomeSources && report.incomeSources.length > 0
               ? ` — top sources: ${report.incomeSources
                   .slice(0, 3)
-                  .map(s => `${s.name} ${formatMoney(s.total, sym)}${s.count > 1 ? ` ×${s.count}` : ''}`)
+                  .map(s =>
+                    s.isPaydayNormalized
+                      ? `${s.name} ${formatMoney(s.total, sym)} across ${s.count} pay cycles (${formatMoney(s.monthlyAmount, sym)}/mo)`
+                      : `${s.name} ${formatMoney(s.total, sym)}${s.count > 1 ? ` ×${s.count}` : ''}`
+                  )
                   .join(', ')}`
               : ''
           })`
@@ -53,7 +61,16 @@ export function formatReportMarkdown(report: AnalysisReport, sessionId = 'defaul
   if (report.extraordinaryItems && report.extraordinaryItems.length > 0) {
     lines.push(
       '',
-      `> **Extraordinary One-Offs Separated**: Set aside ${report.extraordinaryItems.length} large one-off/tax item(s) (${report.extraordinaryItems.map(x => `${x.name}: ${formatMoney(x.total, sym)}`).join(', ')}) so everyday \`/mo\` baselines stay accurate.`
+      `> **Extraordinary / Capital One-Offs Separated**: Set aside ${report.extraordinaryItems.length} large one-off/corporate/tax item(s) (${report.extraordinaryItems.map(x => `${x.name}: ${formatMoney(x.total, sym)}`).join(', ')}) so everyday \`/mo\` baselines stay accurate.`
+    );
+  }
+
+  const hhTransfers = report.categoriesByKey?.household_transfer;
+  if (hhTransfers && hhTransfers.monthlyAmount >= 100) {
+    const topRecipients = hhTransfers.merchants.slice(0, 2).map(m => m.name).join(', ');
+    lines.push(
+      '',
+      `> **Direct Bank Transfers Grouped Under Needs**: ${formatMoney(hhTransfers.monthlyAmount, sym)}/mo in person-to-person/standing-order transfers${topRecipients ? ` (${topRecipients})` : ''} is placed in **Bank Transfers & Commitments** (Needs) rather than discretionary Wants, since bank CSVs do not state whether a direct transfer is own-account funding, shared rent, or household support.`
     );
   }
 

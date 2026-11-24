@@ -36,6 +36,7 @@ const CAT_COLORS: Record<string, string> = {
   groceries: '#10b981',
   groceries_dining: '#10b981',
   utilities: '#f59e0b',
+  insurance: '#06b6d4',
   transport: '#6366f1',
   health: '#ec4899',
   dining: '#f97316',
@@ -43,6 +44,7 @@ const CAT_COLORS: Record<string, string> = {
   subscriptions: '#ef4444',
   travel: '#14b8a6',
   card_bill: '#64748b',
+  household_transfer: '#3b82f6',
   savings: '#059669',
   other: '#94a3b8'
 };
@@ -72,6 +74,13 @@ export function buildSankeyCashFlow(
         sourceLabel = 'Other Inflows';
       }
       incomeGroups.set(sourceLabel, (incomeGroups.get(sourceLabel) || 0) + inc.amount / monthsCovered);
+    }
+    const rawGroupSum = Array.from(incomeGroups.values()).reduce((s, v) => s + v, 0);
+    if (rawGroupSum > 0 && report.monthlyIncome > 0 && Math.abs(rawGroupSum - report.monthlyIncome) > 0.5) {
+      const scale = report.monthlyIncome / rawGroupSum;
+      for (const [k, v] of incomeGroups.entries()) {
+        incomeGroups.set(k, v * scale);
+      }
     }
   }
 

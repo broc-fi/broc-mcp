@@ -150,7 +150,9 @@ export interface AnalysisReport {
   monthlySpend: number;
   totalIncome: number;
   monthlyIncome: number;
-  incomeSources?: Array<{ name: string; total: number; monthlyAmount: number; count: number }>;
+  paydayNormalized?: boolean;
+  excludedTransferCount?: number;
+  incomeSources?: Array<{ name: string; total: number; monthlyAmount: number; count: number; isPaydayNormalized?: boolean }>;
   closingBalance: number | null;
   totalMonthlySavings: number;
   totalAnnualSavings: number;
@@ -189,10 +191,12 @@ export const CATEGORY_META: Record<string, { key: string; name: string; iconClas
   dining: { key: 'dining', name: 'Dining & Delivery', iconClass: 'cat-food', bucket: 'want', tag: 'DINING OUT ›' },
   groceries_dining: { key: 'groceries_dining', name: 'Groceries & Dining Out', iconClass: 'cat-food', bucket: 'need', tag: 'FOOD & DINING ›' },
   utilities: { key: 'utilities', name: 'Utilities & Broadband', iconClass: 'cat-utilities', bucket: 'need', tag: 'UTILITIES ›' },
+  insurance: { key: 'insurance', name: 'Insurance & Protection', iconClass: 'cat-health', bucket: 'need', tag: 'INSURANCE ›' },
   subscriptions: { key: 'subscriptions', name: 'Subscriptions & Streaming', iconClass: 'cat-entertainment', bucket: 'want', tag: 'SUBSCRIPTIONS ›' },
   transport: { key: 'transport', name: 'Transport & Commute', iconClass: 'cat-transport', bucket: 'need', tag: 'TRANSPORT ›' },
   travel: { key: 'travel', name: 'Travel & Holidays', iconClass: 'cat-travel', bucket: 'want', tag: 'TRAVEL ›' },
-  card_bill: { key: 'card_bill', name: 'Credit Card Repayments', iconClass: 'cat-card', bucket: 'want', tag: 'CARD BILL ›' },
+  card_bill: { key: 'card_bill', name: 'Debt, Loans & Card Bills', iconClass: 'cat-card', bucket: 'need', tag: 'DEBT & BILLS ›' },
+  household_transfer: { key: 'household_transfer', name: 'Bank Transfers & Commitments', iconClass: 'cat-housing', bucket: 'need', tag: 'TRANSFERS ›' },
   shopping: { key: 'shopping', name: 'Shopping & Lifestyle', iconClass: 'cat-shopping', bucket: 'want', tag: 'SHOPPING ›' },
   health: { key: 'health', name: 'Health & Pharmacy', iconClass: 'cat-health', bucket: 'need', tag: 'HEALTH ›' },
   savings: { key: 'savings', name: 'Savings & Cash', iconClass: 'cat-savings', bucket: 'saving', tag: 'FINANCE ›' },
@@ -886,7 +890,12 @@ const CANONICAL_BRANDS: Array<[RegExp, string]> = [
   [/\bmater\s+private\b/i, 'Mater Private'],
   [/\bboots\b/i, 'Boots'],
   [/\baib\s+card\s+pymt\b/i, 'AIB Credit Card D/D'],
+  [/\brevolut\s+credit\b/i, 'Revolut Credit Card'],
+  [/\brevolut\s+loan\b/i, 'Revolut Personal Loan'],
   [/\bcard\s+pymt\b/i, 'Credit Card D/D'],
+  [/\btutao\b|\btuta\s*mail\b/i, 'Tuta Mail (Tutao)'],
+  [/\bproton\s*(?:mail|vpn|ag)\b/i, 'Proton'],
+  [/\bnational\s+lottery\b|\bpremier\s+lotteries\b/i, 'National Lottery'],
   [/\bstamp\s+duty\b/i, 'Gov Card Stamp Duty'],
   [/\b(?:revolut\b.*\b(?:metal|premium|plus|ultra)\b|(?:metal|premium|plus|ultra)\s+plan(?:\s+fee)?\b|plus\s+repricing.*plan\s+fee\b)/i, 'Revolut Plan']
 ];
@@ -943,7 +952,7 @@ const NEOBANK_SELF_FUND_REGEX = /^(monzo|revolut|wise|transferwise|bunq|n26)$/i;
 const OWN_BANK_SELF_TOPUP_REGEX = /^(?:(?:payment|transfer|top-?up|bank\s+transfer)\s+(?:from|to)\s+)?(?:aib|allied\s+irish\s+banks?|bank\s+of\s+ireland|boi|ptsb|permanent\s+tsb|ebs|ulster\s+bank|n26|bunq|monzo|starling|revolut|wise|transferwise|barclays|hsbc|natwest|lloyds|halifax|nationwide|santander)(?:\s+(?:ie|irl|uk|account|current|iban|plc|dac))?$/i;
 const EXPENSE_OVERRIDE_REGEX = /\b(rent|landlord|mortgage|home loan|loan repayment|vodafone|three|eir|gomo|clear\s*mobile|phonewatch|verisure|simplisafe|tesco|leap|tfi|electric|bord g[aá]is|airtricity|energia|virgin|sky|insurance|metal plan|premium plan|plus plan|ultra plan|revolut plan|account fee|monthly fee|stamp duty)\b/i;
 
-const SUBSCRIPTION_MERCHANT_REGEX = /\bdisney\s*\+|\b(netflix|spotify|hbo\s*max|disney\s*plus|disneyplus|apple\s*services|apple\.com\/bill|icloud|apple\s*music|youtube|amazon\s*prime|prime\s*video|audible|kindle|openai|chatgpt|claude|anthropic|github|microsoft\s*365|adobe|canva|notion|dropbox|google\s*(?:one|storage|play)|strava|whoop|patreon|substack|irish\s*times|nytimes|financial\s*times|playstation|xbox|nintendo|steam|now\s*tv|dazn|paramount|crunchyroll|flyefit|puregym|ben\s*dunne|westwood|gym|fitness|revolut\s*plan|metal\s*plan|premium\s*plan|plus\s*plan|render)\b/i;
+const SUBSCRIPTION_MERCHANT_REGEX = /\bdisney\s*\+|\b(netflix|spotify|hbo\s*max|disney\s*plus|disneyplus|apple\s*services|apple\.com\/bill|icloud|apple\s*music|youtube|amazon\s*prime|prime\s*video|audible|kindle|openai|chatgpt|claude|anthropic|github|microsoft\s*365|adobe|canva|notion|dropbox|google\s*(?:one|storage|play)|tutao|tuta\s*mail|proton(?:\s*mail|\s*vpn|\s*ag)?|1password|bitwarden|nordvpn|expressvpn|surfshark|mullvad|squarespace|vercel|cloudflare|namecheap|godaddy|linear|figma|zoom|slack|setapp|cursor|replit|supabase|railway|digitalocean|strava|whoop|garmin|fitbit|peloton|headspace|calm|duolingo|babbel|coursera|udemy|linkedin|patreon|substack|irish\s*times|nytimes|financial\s*times|playstation|xbox|nintendo|steam|now\s*tv|dazn|paramount|crunchyroll|flyefit|puregym|ben\s*dunne|westwood|gym|fitness|revolut\s*plan|metal\s*plan|premium\s*plan|plus\s*plan|render)\b/i;
 const VIDEO_STREAM_REGEX = /\bdisney\s*\+|\b(netflix|hbo\s*max|disney\s*plus|disneyplus|amazon\s*prime|prime\s*video|apple\s*tv|now\s*tv|youtube\s*premium|paramount|dazn|crunchyroll)\b/i;
 const AUDIO_CLOUD_REGEX = /\b(spotify|apple\s*services|apple\.com\/bill|apple\s*music|youtube|audible|deezer|tidal|icloud|google\s*one|dropbox)\b/i;
 const TAX_AUTHORITY_REGEX = /\b(revenue\.ie|revenue\s*commissioners|collector\s*general|hmrc\b|hm\s*revenue|irs\s*treasury)\b/i;
@@ -995,17 +1004,26 @@ function isInternalTransferFlow(
     }
   }
 
-  if (holderTokens && holderTokens.first && holderTokens.last) {
+  if (holderTokens && holderTokens.first) {
     const low = text.toLowerCase();
-    const lastPrefix = holderTokens.last.slice(0, Math.min(5, holderTokens.last.length));
-    const prefixMatch = trimmedDesc.match(/^(?:to\s+|from\s+|payment\s+(?:to|from)\s+|transfer\s+(?:to|from)\s+|\*(?:tpp|mobi)\s+)(.+)$/i);
-    if (low.includes(holderTokens.first) && low.includes(lastPrefix) && prefixMatch) {
-      const counterpartyLead = prefixMatch[1]
+    const prefixMatch = trimmedDesc.match(/^(?:to\s+|from\s+|payment\s+(?:to|from)\s+|transfer\s+(?:to|from)\s+|standing\s+order\s+to\s+|so\s+|\*(?:tpp|mobi)\s+)(.+)$/i);
+    if (prefixMatch) {
+      const counterpartyClean = prefixMatch[1]
         .trim()
         .toLowerCase()
         .replace(/^(?:mr|mrs|ms|miss|dr)\.?\s+/, '');
       const firstPrefix = holderTokens.first.slice(0, Math.min(3, holderTokens.first.length));
-      if (isOutflow || counterpartyLead.startsWith(firstPrefix) || counterpartyLead.startsWith(lastPrefix)) {
+      if (holderTokens.last) {
+        const lastPrefix = holderTokens.last.slice(0, Math.min(5, holderTokens.last.length));
+        if (low.includes(holderTokens.first) && low.includes(lastPrefix) &&
+            (isOutflow || counterpartyClean.startsWith(firstPrefix) || counterpartyClean.startsWith(lastPrefix))) {
+          return true;
+        }
+        // Also match exact single-first-name own transfer (e.g. "To Ruairi" when holder is "Ruairi Hickson")
+        if (counterpartyClean === holderTokens.first) {
+          return true;
+        }
+      } else if (counterpartyClean === holderTokens.first || counterpartyClean.startsWith(`${holderTokens.first} `)) {
         return true;
       }
     }
@@ -1035,8 +1053,9 @@ function categorizeExpense(
 
   const text = `${merchant} ${rawText}`.toLowerCase();
   const catHint = String(csvCategory || '').toLowerCase().trim();
+  const typeHint = String(rawType || '').toLowerCase().trim();
 
-  if (/\b(aib\s+card\s+pymt|credit\s+card\s+d\/d|card\s+pymt|credit\s+card\s+(?:payment|bill)|barclaycard\s+payment|mbna\s+payment|avant\s*card)\b/i.test(text)) {
+  if (/\b(aib\s+card\s+pymt|credit\s+card\s+d\/d|card\s+pymt|credit\s+card(?:\s+(?:payment|repayment|bill))?|revolut\s+credit|barclaycard(?:\s+payment)?|mbna(?:\s+payment)?|avant\s*(?:card|money)|an\s+post\s+money|loan\s+repayment|personal\s+loan|car\s+(?:loan|finance)|revolut\s+loan|aib\s+loan|boi\s+loan|ptsb\s+loan|credit\s+union|finance\s+ireland|volkswagen\s+financial|klarna|humm\b)\b/i.test(text)) {
     return 'card_bill';
   }
 
@@ -1052,15 +1071,19 @@ function categorizeExpense(
     return 'shopping';
   }
 
-  if (/\b(electric\s*irela(?:nd)?|bord\s*g[aá]is|airtricity|energia|flogas|pinergy|prepay\s*power|yuno|community\s*power|octopus\s*energy|british\s*gas|oil\s*&\s*gas\s*services|esb|phonewatch|verisure|simplisafe|virgin\s*media|vodafone|three\b|eir\b|sky\b|gomo|clear\s*mobile|48\s*mobile|tesco\s*mobile|an\s*post\s*mobile|lyca|giffgaff|digiweb|pure\s*telecom|imagine\s*broadband|irish\s*water|panda\s*(?:waste|power)?|greyhound|city\s*bin|thorntons\s*recycling|barna\s*recycling|clean\s*ireland|electricity|broadband|utility|utilities|telecom|aviva|axa\b|allianz|zurich|fbd\b|123\.ie|its4women|the\s*aa\b|aa\s*(?:ireland|membership|roadside|insurance)|liberty\s*insurance|laya\b|vhi\b|irish\s*life|home\s*insurance|car\s*insurance|motor\s*insurance|tv\s*licen[cs]e)\b/i.test(text)) {
+  if (/\b(vhi\b|laya\b|irish\s*life(?:\s*health)?|aviva|axa\b|allianz|zurich|fbd\b|123\.ie|its4women|the\s*aa\b|aa\s*(?:ireland|membership|roadside|insurance)|liberty\s*insurance|redclick|chill\s*insurance|outsource|cornmarket|acorn\s*life|royal\s*london|new\s*ireland|health\s*insurance|home\s*insurance|car\s*insurance|motor\s*insurance|life\s*(?:insurance|assurance)|pet\s*insurance|travel\s*insurance)\b/i.test(text)) {
+    return 'insurance';
+  }
+
+  if (/\b(electric\s*irela(?:nd)?|bord\s*g[aá]is|airtricity|energia|flogas|pinergy|prepay\s*power|yuno|community\s*power|octopus\s*energy|british\s*gas|oil\s*&\s*gas\s*services|esb|phonewatch|verisure|simplisafe|virgin\s*media|vodafone|three\b|eir\b|sky\b|gomo|clear\s*mobile|48\s*mobile|tesco\s*mobile|an\s*post\s*mobile|lyca|giffgaff|digiweb|pure\s*telecom|imagine\s*broadband|irish\s*water|uisce\s*eireann|panda\s*(?:waste|power)?|greyhound|city\s*bin|thorntons\s*recycling|barna\s*recycling|clean\s*ireland|electricity|broadband|utility|utilities|telecom|tv\s*licen[cs]e)\b/i.test(text)) {
     return 'utilities';
   }
 
-  if (/\b(deliveroo|just\s*eat|uber\s*\*?\s*eats|doordash|wolt|starbucks|insomnia|costa|3fe|butlers\s+chocolate|caff[eè]\s*nero|pret|nero|coffee|kafie|cafe|caf[eé]|espresso|bakery|artybaker|bretzel|gourmet\s*tart|roasters|eatery|roots\s*a[cç]a[ií]|mcdonald|burger\s*king|burgers?\b|bunsen\b|yamamori\b|kfc|nando|boojum|domino|apache\s*pizza|supermac|camile|five\s*guys|subway|chopped|zambrero|milano|kanum|chipper|beshoff|strand\s*fare|brownes\s+of\s+sandymount|mulligans|baxterstorey|lolly\s+and\s+cooks|restaurant|bistro|brasserie|trattoria|pizzeria|pizza|sushi|ramen|thai|tapas|steakhouse|kitchen|diner|pub\b|bar\b|tavern|inn\b|lounge|takeaway|take\s*away|catering|canteen)\b/i.test(text)) {
+  if (/\b(deliveroo|just\s*eat|uber\s*\*?\s*eats|doordash|wolt|starbucks|insomnia|costa|3fe|butlers\s+chocolate|caff[eè]\s*nero|pret|nero|coffee|kafie|cafe|caf[eé]|espresso|bakery|artybaker|bretzel|gourmet\s*tart|roasters|eatery|roots\s*a[cç]a[ií]|mcdonald|burger\s*king|burgers?\b|bunsen\b|yamamori\b|kfc|nando|boojum|domino|apache\s*pizza|supermac|camile|five\s*guys|subway|chopped|zambrero|milano|kanum|chipper|beshoff|strand\s*fare|brownes\s+of\s+sandymount|mulligans|baxterstorey|lolly\s+and\s+cooks|sprout\b|kc\s+peaches|brother\s+hubbard|shoe\s+lane|bear\s+market|cloud\s+picker|restaurant|bistro|brasserie|trattoria|pizzeria|pizza|sushi|ramen|thai|tapas|steakhouse|kitchen|diner|pub\b|bar\b|tavern|inn\b|lounge|takeaway|take\s*away|catering|canteen)\b/i.test(text)) {
     return 'dining';
   }
 
-  if (/\b(tesco|dunnes|supervalu|lidl|aldi|marks\s*&\s*spencer|m&s|centra|spar\b|eurospar|londis|mace\b|gala\b|fresh\s*the\s*good\s*food|sainsbury|waitrose|asda|morrisons|whole\s*foods|trader\s*joe|carrefour|rewe|edeka|mercadona|avoca|musgrave|parcmarket|lotts\s*&\s*co|butler'?s\s+pantry|supermarket|grocer|butcher|fishmonger|greengrocer|food\s*hall)\b/i.test(text)) {
+  if (/\b(tesco|dunnes|supervalu|lidl|aldi|marks\s*&\s*spencer|m&s|centra|spar\b|eurospar|londis|mace\b|gala\b|fresh\s*the\s*good\s*food|donnybrook\s*fair|sainsbury|waitrose|asda|morrisons|whole\s*foods|trader\s*joe|carrefour|rewe|edeka|mercadona|avoca|musgrave|parcmarket|lotts\s*&\s*co|butler'?s\s+pantry|supermarket|grocer|butcher|fishmonger|greengrocer|food\s*hall)\b/i.test(text)) {
     return 'groceries';
   }
 
@@ -1068,21 +1091,22 @@ function categorizeExpense(
     return 'travel';
   }
 
-  if (/\b(leap\s*card|tfi\b|dublin\s*bus|irish\s*rail|iarnrod|bus\s*eireann|luas|dart\b|tfl\b|trainline|uber\b|freenow|free\s*now|bolt\b|taxi|cab\b|circle\s*k|applegreen|maxol|top\s*oil|certa|texaco|shell\b|bp\b|esso|petrol|diesel|fuel|service\s*station|apcoa|parkbytext|yourparkingspace|parking|port\s*tunnel|eurolink|motorway|eflow|toll|nct\b|national\s+car\s+testing|motor\s*tax)\b/i.test(text)) {
+  if (/\b(leap\s*card|tfi\b|dublin\s*bus|irish\s*rail|iarnrod|bus\s*eireann|luas|dart\b|tfl\b|trainline|uber\b|freenow|free\s*now|bolt\b|bleeper|taxi|cab\b|circle\s*k|applegreen|maxol|top\s*oil|certa|texaco|shell\b|bp\b|esso|petrol|diesel|fuel|service\s*station|apcoa|parkbytext|yourparkingspace|parking|port\s*tunnel|eurolink|motorway|eflow|m50\b|toll|nct\b|national\s+car\s+testing|motor\s*tax)\b/i.test(text)) {
     return 'transport';
   }
 
-  if (/\b(mater\s+private|pharmacy|chemist|boots\b|hickeys|mccabes|lloyds|specsavers|vision\s*express|optician|dental|dentist|orthodont|doctor|gp\b|medical|clinic|hospital|physio|physiofusion|spine\s+academy|vetpet|veterinary|therapy|health)\b/i.test(text)) {
+  if (/\b(mater\s+private|beacon\s+hospital|blackrock\s+clinic|pharmacy|chemist|boots\b|hickeys|mccabes|mccauley|lloyds|specsavers|vision\s*express|optician|dental|dentist|orthodont|doctor|gp\b|medical|clinic|hospital|physio|physiofusion|spine\s+academy|vetpet|veterinary|therapy|health)\b/i.test(text)) {
     return 'health';
   }
 
-  if (/\b(amazon|amzn|apple\s*store|123ink|des\s+kelly|ez\s+living|pat\s+mcdonnell|homebase|penneys|primark|zara|asos|vinted|h&m|next\b|uniqlo|nike|adidas|lululemon|brown\s*thomas|arnotts|lifestyle\s*sports|jd\s*sports|decathlon|currys|harvey\s*norman|argos|smyths|ikea|woodies|b&q|screwfix|homestore|dealz|rituals|l'occitane|handmade\s+soap|sephora|eason|dubray|gutter\s+bookshop|hanna'?s\s+bookshop|hodges\s*figgis|bookshop|paper\s+republic|art\s+and\s+hobby|evans\s+art|disney\s*store|card\s+factory|fujifilm|vistaprint|stubble|barber|petworld|ticketmaster|eventbrite|cinema|odeon|omniplex|lighthouse\s*cinema|leisuredome|ebay|etsy|zalando|shein)\b/i.test(text)) {
+  if (/\b(amazon|amzn|apple\s*store|123ink|des\s+kelly|ez\s+living|pat\s+mcdonnell|homebase|penneys|primark|zara|asos|vinted|h&m|next\b|uniqlo|nike|adidas|lululemon|brown\s*thomas|arnotts|tk\s*maxx|lifestyle\s*sports|jd\s*sports|decathlon|currys|harvey\s*norman|argos|smyths|ikea|woodies|b&q|screwfix|homestore|dealz|rituals|l'occitane|handmade\s+soap|sephora|eason|dubray|gutter\s+bookshop|hanna'?s\s+bookshop|hodges\s*figgis|bookshop|paper\s+republic|art\s+and\s+hobby|evans\s+art|disney\s*store|card\s+factory|fujifilm|vistaprint|stubble|barber|fresha|treatwell|phorest|salon|hairdresser|maxi\s*zoo|petstop|petworld|an\s*post|national\s+lottery|premier\s+lotteries|\blotto\b|paddy\s*power|boylesports|betfair|ticketmaster|eventbrite|cinema|odeon|omniplex|lighthouse\s*cinema|leisuredome|ebay|etsy|zalando|shein|temu)\b/i.test(text)) {
     return 'shopping';
   }
 
   if (/^(housing|rent|mortgage)$/.test(catHint)) return 'housing';
   if (/\b(subscription|streaming|membership)\b/i.test(catHint)) return 'subscriptions';
-  if (/^(utilities|bills|bills & utilities|energy|internet|phone|insurance)$/.test(catHint)) return 'utilities';
+  if (/^(insurance)$/.test(catHint)) return 'insurance';
+  if (/^(utilities|bills|bills & utilities|energy|internet|phone)$/.test(catHint)) return 'utilities';
   if (/^(groceries|supermarket)$/.test(catHint)) return 'groceries';
   if (/^(restaurants?|dining|eating out|food & drink|coffee|takeaway|fast food|bars?)$/.test(catHint)) return 'dining';
   if (/^(holidays?|flights?|accommodation|hotels?)$/.test(catHint)) return 'travel';
@@ -1090,10 +1114,25 @@ function categorizeExpense(
   if (/^(health|healthcare|medical|pharmacy|wellness)$/.test(catHint)) return 'health';
   if (/^(shopping|entertainment|general merchandise|clothing|electronics|home|home improvement|gifts|hobbies|personal care)$/.test(catHint)) return 'shopping';
 
+  // Direct outgoing bank/standing-order transfers to a person or entity (e.g. "To Ruairi", "Transfer to Sarah")
+  // are household/commitment transfers rather than discretionary lifestyle "Wants".
+  if (
+    /^(?:transfer|credit\s+transfer|standing\s+order|so|faster\s+payment|sepa\s+transfer)$/.test(typeHint) ||
+    /^(?:transfer\s+to|payment\s+to|standing\s+order\s+to|faster\s+payment\s+to|sepa\s+(?:credit|transfer)\s+to|so\s+|to\s+)[a-z]/i.test(String(rawText || '').trim())
+  ) {
+    return 'household_transfer';
+  }
+
   return 'other';
 }
 
-export function parseCSVStatementText(rawText: string, fileName = 'statement.csv'): ParsedCSVResult {
+export interface ParseCSVOptions {
+  accountHolderName?: string;
+  statementStartDate?: string;
+  statementEndDate?: string;
+}
+
+export function parseCSVStatementText(rawText: string, fileName = 'statement.csv', options: ParseCSVOptions = {}): ParsedCSVResult {
   if (!rawText || typeof rawText !== 'string') {
     return { ok: false, errorCode: 'empty', fileName, bankLabel: null, currencyCode: 'EUR', currencySymbol: '€', closingBalance: null };
   }
@@ -1113,11 +1152,16 @@ export function parseCSVStatementText(rawText: string, fileName = 'statement.csv
   }
 
   let holderTokens: { first: string; last: string } | null = null;
-  const extractHolderFromName = (rawName: string) => {
+  const extractHolderFromName = (rawName: string, allowSingle = false) => {
     const parts = String(rawName || '').trim().toLowerCase().split(/\s+/).filter(p => p.length >= 3 && /^[a-z'-]+$/.test(p));
-    return parts.length >= 2 ? { first: parts[0], last: parts[parts.length - 1] } : null;
+    if (parts.length >= 2) return { first: parts[0], last: parts[parts.length - 1] };
+    if (allowSingle && parts.length === 1) return { first: parts[0], last: '' };
+    return null;
   };
-  for (let r = 0; r < Math.min(rows.length, 600); r++) {
+  if (options.accountHolderName) {
+    holderTokens = extractHolderFromName(options.accountHolderName, true);
+  }
+  for (let r = 0; !holderTokens && r < Math.min(rows.length, 600); r++) {
     const row = rows[r];
     if (!row || row.length === 0) continue;
     const c0 = String(row[0] || '').trim();
@@ -1611,6 +1655,18 @@ export function parseCSVStatementText(rawText: string, fileName = 'statement.csv
   for (const item of rawParsedRows) {
     if (item.calDate.epochDay < statementMinDate.epochDay) statementMinDate = item.calDate;
     if (item.calDate.epochDay > statementMaxDate.epochDay) statementMaxDate = item.calDate;
+  }
+  if (options.statementStartDate) {
+    const startOverride = parseCalendarDate(options.statementStartDate);
+    if (startOverride && startOverride.epochDay < statementMinDate.epochDay) {
+      statementMinDate = startOverride;
+    }
+  }
+  if (options.statementEndDate) {
+    const endOverride = parseCalendarDate(options.statementEndDate);
+    if (endOverride && endOverride.epochDay > statementMaxDate.epochDay) {
+      statementMaxDate = endOverride;
+    }
   }
 
   return {
@@ -2136,7 +2192,7 @@ export function buildRealAnalysisReport(parsed: ParsedCSVResult): AnalysisReport
 
   const AVG_DAYS_PER_MONTH = 30.4375;
   const MIN_FULL_MONTH_DAYS = 28;
-  const FIXED_MONTHLY_CATS = new Set(['housing', 'utilities', 'subscriptions']);
+  const FIXED_MONTHLY_CATS = new Set(['housing', 'utilities', 'insurance', 'subscriptions', 'card_bill']);
 
   const sym = parsed.currencySymbol;
   const rawExp = parsed.expenseTxs || [];
@@ -2214,7 +2270,12 @@ export function buildRealAnalysisReport(parsed: ParsedCSVResult): AnalysisReport
     for (const pm of preMerchants.values()) {
       const isTaxPayment = TAX_AUTHORITY_REGEX.test(`${pm.name} ${pm.sampleRaw}`) && pm.total >= 500;
       const isMajorCapital = pm.catKey !== 'housing' && pm.catKey !== 'card_bill' && pm.count <= 4 && pm.maxSingle >= 5000;
-      if (isTaxPayment || isMajorCapital) {
+      const isCorporateOneOff =
+        (pm.catKey === 'other' || pm.catKey === 'household_transfer') &&
+        pm.count <= 2 &&
+        pm.maxSingle >= 1000 &&
+        /\b(limited|ltd|dac|plc|inc|gmbh|solicitors?|notary|capital|investments?|holdings?|ventures?)\b/i.test(`${pm.name} ${pm.sampleRaw}`);
+      if (isTaxPayment || isMajorCapital || isCorporateOneOff) {
         extraordinaryNamesSet.add(pm.name);
       }
     }
@@ -2255,15 +2316,28 @@ export function buildRealAnalysisReport(parsed: ParsedCSVResult): AnalysisReport
     existingInc.count += 1;
     incomeSourceMap.set(key, existingInc);
   }
-  const incomeSources = Array.from(incomeSourceMap.values())
+  let paydayNormalized = false;
+  const allIncomeSources = Array.from(incomeSourceMap.values())
     .sort((a, b) => b.total - a.total)
-    .slice(0, 6)
-    .map(src => ({
-      name: src.name,
-      total: Math.round(src.total * 100) / 100,
-      monthlyAmount: Math.round((src.total / Math.max(monthsCovered, 0.25)) * 100) / 100,
-      count: src.count
-    }));
+    .map(src => {
+      const isPaydayCycle =
+        !isShortPeriod &&
+        monthsCovered >= 1.4 &&
+        src.count >= 2 &&
+        src.total / src.count >= 1200 &&
+        Math.abs(monthsCovered - src.count) >= 0.18 &&
+        Math.abs(monthsCovered - src.count) <= 0.95;
+      if (isPaydayCycle) paydayNormalized = true;
+      const denom = isPaydayCycle ? src.count : Math.max(monthsCovered, 0.25);
+      return {
+        name: src.name,
+        total: Math.round(src.total * 100) / 100,
+        monthlyAmount: Math.round((src.total / denom) * 100) / 100,
+        count: src.count,
+        isPaydayNormalized: isPaydayCycle
+      };
+    });
+  const incomeSources = allIncomeSources.slice(0, 6);
 
   const catGroups = new Map<string, { key: string; total: number; txCount: number; merchantMap: Map<string, MerchantSummary> }>();
   const globalMerchants = new Map<string, MerchantSummary>();
@@ -2363,7 +2437,7 @@ export function buildRealAnalysisReport(parsed: ParsedCSVResult): AnalysisReport
     .sort((a, b) => b.monthlyAmount - a.monthlyAmount);
 
   const monthlySpend = rawCategories.reduce((s, c) => s + c.monthlyAmount, 0);
-  const allCategories = rawCategories.map(c => ({
+  const baseAllCategories = rawCategories.map(c => ({
     ...c,
     pct: monthlySpend > 0 && c.monthlyAmount > 0
       ? Math.max(1, Math.round((c.monthlyAmount / monthlySpend) * 100))
@@ -2371,7 +2445,9 @@ export function buildRealAnalysisReport(parsed: ParsedCSVResult): AnalysisReport
   }));
 
   const monthlyIncome = !isShortPeriod
-    ? (totalIncome / monthsCovered)
+    ? (paydayNormalized
+        ? allIncomeSources.reduce((s, src) => s + src.monthlyAmount, 0)
+        : totalIncome / monthsCovered)
     : (windowIncome.length === 1 && totalIncome >= 750 ? totalIncome : (totalIncome / monthsCovered));
   const monthlyTransferOutflows = isShortPeriod
     ? windowTransfersTotal
@@ -2381,7 +2457,7 @@ export function buildRealAnalysisReport(parsed: ParsedCSVResult): AnalysisReport
     isShortPeriod ? windowSavingsFlowNet : (windowSavingsFlowNet / monthsCovered)
   );
 
-  const subCat = allCategories.find(c => c.key === 'subscriptions');
+  const subCat = baseAllCategories.find(c => c.key === 'subscriptions');
   const subMerchants = subCat ? subCat.merchants : [];
   const activeSubs = subMerchants.filter(m => m.isActive);
   const videoSubs = activeSubs.filter(m => VIDEO_STREAM_REGEX.test(m.name));
@@ -2408,7 +2484,7 @@ export function buildRealAnalysisReport(parsed: ParsedCSVResult): AnalysisReport
     ? MONTH_NAMES_SHORT[latestSubCal.month - 1]
     : null;
 
-  const displayCategories = allCategories.slice(0, 6).map(cat => {
+  const allCategories = baseAllCategories.map(cat => {
     const topNames = cat.merchants.slice(0, 2).map(m => m.name).join(', ');
     const monthlyTxRate = cat.txCount / Math.max(cat.normMonths, 0.2);
     const scaledPeriod = isShortPeriod || isMultiMonth;
@@ -2422,8 +2498,15 @@ export function buildRealAnalysisReport(parsed: ParsedCSVResult): AnalysisReport
       badgeText = cat.pct > 36 ? `${cat.pct}% of Monthly` : 'Within Benchmark';
       badgeTone = cat.pct > 36 ? 'status-warn' : 'status-good';
     } else if (cat.key === 'card_bill') {
-      badgeText = 'Unitemised Bill';
+      badgeText = 'Debt & Repayments';
       badgeTone = cat.pct >= 35 ? 'status-warn' : 'status-good';
+    } else if (cat.key === 'insurance') {
+      badgeText = 'Renewal Check';
+      badgeTone = 'status-good';
+    } else if (cat.key === 'household_transfer') {
+      badgeText = 'Bank Transfers';
+      badgeTone = 'status-good';
+      subtitle = `${cat.pct}% of monthly spend · Direct transfers${topNames ? ` (${topNames})` : ''}`;
     } else if (cat.key === 'travel' && cat.pct >= 40) {
       badgeText = 'Trip Spend';
     } else if (cat.key === 'dining') {
@@ -2465,6 +2548,7 @@ export function buildRealAnalysisReport(parsed: ParsedCSVResult): AnalysisReport
 
     return { ...cat, badgeText, badgeTone, subtitle };
   });
+  const displayCategories = allCategories.slice(0, 6);
 
   const categoriesByKey: Record<string, CategoryBreakdown> = {};
   allCategories.forEach(c => { categoriesByKey[c.key] = c; });
@@ -2669,6 +2753,8 @@ export function buildRealAnalysisReport(parsed: ParsedCSVResult): AnalysisReport
     monthlySpend,
     totalIncome,
     monthlyIncome,
+    paydayNormalized,
+    excludedTransferCount: (parsed.transferTxs || []).length,
     incomeSources,
     closingBalance: parsed.closingBalance,
     totalMonthlySavings,

@@ -3,7 +3,7 @@
   "name": "fi.broc/broc-mcp",
   "title": "Broc — Clara & Clive Financial Assistant",
   "description": "Audit bank CSV statements, map Sankey cash flows & compare Irish broadband, energy & savings deals.",
-  "version": "1.2.6",
+  "version": "1.2.7",
   "websiteUrl": "https://broc.fi",
   "repository": {
     "url": "https://github.com/broc-fi/broc-mcp",

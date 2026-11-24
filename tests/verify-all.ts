@@ -104,6 +104,57 @@ async function runVerification() {
   assert.equal(parsedConsOptum.ok, true);
   assert.equal(Math.round(buildRealAnalysisReport(parsedConsOptum).totalIncome), 18199, 'Unilateral Category=Transfers incoming salary must be preserved');
 
+  // Regression: 3.75-month window with 3 Optum paydays, Broc-AI Limited one-off, VHI vs Sky, Loan repayments, Tutao, Lottery & To Ruairi transfers
+  const REAL_WORLD_GROUPED_CSV = [
+    'Date,Description,Amount,Count,Type',
+    '2026-01-28,Payment from Optum,5611.00,1,TOPUP',
+    '2026-02-27,Payment from Optum,5799.00,1,TOPUP',
+    '2026-03-28,Payment from Optum,6788.00,1,TOPUP',
+    '2026-01-15,To Ruairi,-2120.00,1,TRANSFER',
+    '2026-02-15,To Ruairi,-2120.00,1,TRANSFER',
+    '2026-03-15,To Ruairi,-2120.00,1,TRANSFER',
+    '2026-02-10,Broc-AI Limited,-1700.00,1,TRANSFER',
+    '2026-02-01,VHI,-1120.00,3,CARD_PAYMENT',
+    '2026-02-05,Sky,-862.50,4,CARD_PAYMENT',
+    '2026-02-12,Personal Loan Repayment,-1200.00,3,TRANSFER',
+    '2026-02-18,Deliveroo,-890.00,17,CARD_PAYMENT',
+    '2026-02-20,Cat You Cafe,-756.00,57,CARD_PAYMENT',
+    '2026-03-01,Tutao,-88.56,1,CARD_PAYMENT',
+    '2026-03-05,National Lottery,-120.00,6,CARD_PAYMENT'
+  ].join('\n');
+  const { ingestCSVStatements } = await import('../src/engines/session-store.js');
+  const rwNoHolder = ingestCSVStatements({
+    csvFiles: [{ fileName: 'revolut_jan_apr.csv', csvText: REAL_WORLD_GROUPED_CSV }],
+    statementStartDate: '2025-12-23',
+    statementEndDate: '2026-04-15',
+    closingBalanceEur: 656
+  });
+  assert.equal(rwNoHolder.ok, true);
+  const rwReport = rwNoHolder.report!;
+  assert.ok(rwReport.monthsCovered > 3.6 && rwReport.monthsCovered < 3.9, `Expected ~3.75 monthsCovered, got ${rwReport.monthsCovered}`);
+  assert.equal(rwReport.paydayNormalized, true, '3 Optum paydays in 3.75-month window must use payday-cycle normalization');
+  assert.equal(Math.round(rwReport.monthlyIncome), 6066, 'Optum salary must normalize across 3 pay cycles (~€6,066/mo)');
+  assert.ok(rwReport.extraordinaryItems?.some(x => /Broc-AI/i.test(x.name) && x.total === 1700), 'One-off €1,700 Broc-AI Limited corporate payment must be separated into extraordinaryItems');
+  assert.ok(rwReport.categoriesByKey.insurance, 'VHI must be categorized under Insurance & Protection');
+  assert.ok(!rwReport.categoriesByKey.utilities?.merchants.some(m => /VHI/i.test(m.name)), 'VHI must NOT be inside Utilities & Broadband');
+  assert.ok(rwReport.categoriesByKey.utilities?.merchants.some(m => /Sky/i.test(m.name)), 'Sky must remain in Utilities & Broadband');
+  assert.equal(rwReport.categoriesByKey.card_bill?.bucket, 'need', 'Loan & card repayments must be Needs, never Wants');
+  assert.equal(rwReport.categoriesByKey.household_transfer?.bucket, 'need', 'Unverified bank transfers ("To Ruairi") must be Needs, never Wants');
+  assert.ok(rwReport.categoriesByKey.subscriptions?.merchants.some(m => /Tutao/i.test(m.name)), 'Tutao (Tuta Mail) must be in Subscriptions');
+  assert.ok(!rwReport.categoriesByKey.other, 'Zero merchants from this fixture should fall into catch-all Everyday & Other');
+  assert.ok(rwReport.wantsPct <= 25 && rwReport.needsPct > rwReport.wantsPct, `Expected Needs (${rwReport.needsPct}%) > Wants (${rwReport.wantsPct}%)`);
+
+  const rwWithHolder = ingestCSVStatements({
+    sessionId: 'with-holder',
+    csvFiles: [{ fileName: 'revolut_jan_apr.csv', csvText: REAL_WORLD_GROUPED_CSV }],
+    statementStartDate: '2025-12-23',
+    statementEndDate: '2026-04-15',
+    accountHolderName: 'Ruairi',
+    closingBalanceEur: 656
+  });
+  assert.equal(rwWithHolder.ok, true);
+  assert.ok(!rwWithHolder.report!.categoriesByKey.household_transfer, 'When accountHolderName="Ruairi", "To Ruairi" must be stripped as own-account transfer');
+
   // Verify Windows-1252 € (0x80) and UTF-16LE BOM decoding
   const cp1252Buf = Buffer.from([0x41, 0x6d, 0x74, 0x3a, 0x20, 0x80, 0x35, 0x30]); // "Amt: €50" in Windows-1252
   assert.equal(decodeCsvBuffer(cp1252Buf), 'Amt: €50');

@@ -5,6 +5,7 @@ import {
   AnalysisReport,
   ParsedCSVResult,
   parseCSVStatementText,
+  parseCalendarDate,
   mergeMultipleParsedCSVs,
   buildRealAnalysisReport,
   buildSampleAnalysisReport,
@@ -125,35 +126,41 @@ function expandGroupedCsvIfPresent(rawText: string): string {
   const firstLow = lines[0].trim().toLowerCase();
   const delim = firstLow.includes('|') && !firstLow.includes(',') ? '|' : ',';
   const hdrCols = firstLow.split(delim).map(s => s.trim().replace(/^"|"$/g, ''));
-  if (hdrCols.length !== 4 || hdrCols[3] !== 'count' || !hdrCols[0].includes('date')) {
+  const has4Col = hdrCols.length === 4 && hdrCols[3] === 'count' && hdrCols[0].includes('date');
+  const has5Col = hdrCols.length === 5 && hdrCols[3] === 'count' && hdrCols[4].includes('type') && hdrCols[0].includes('date');
+  if (!has4Col && !has5Col) {
     return rawText;
   }
 
-  const out: string[] = ['Date,Description,Amount'];
+  const out: string[] = [has5Col ? 'Date,Description,Amount,Type' : 'Date,Description,Amount'];
   for (let i = 1; i < lines.length; i++) {
     const line = lines[i].trim();
     const parts = line.split(delim);
-    if (parts.length < 4) continue;
+    if (parts.length < (has5Col ? 5 : 4)) continue;
     const dt = parts[0].trim();
-    const countRaw = parseInt(parts[parts.length - 1].trim(), 10);
-    const amtRaw = parseFloat(parts[parts.length - 2].trim());
+    const typeVal = has5Col ? parts[parts.length - 1].trim().replace(/^"|"$/g, '').replace(/"/g, '""') : '';
+    const countIdx = has5Col ? parts.length - 2 : parts.length - 1;
+    const amtIdx = has5Col ? parts.length - 3 : parts.length - 2;
+    const countRaw = parseInt(parts[countIdx].trim(), 10);
+    const amtRaw = parseFloat(parts[amtIdx].trim());
     const desc = parts
-      .slice(1, parts.length - 2)
+      .slice(1, amtIdx)
       .join(delim)
       .trim()
       .replace(/^"|"$/g, '')
       .replace(/"/g, '""');
     if (!dt || !Number.isFinite(amtRaw)) continue;
     const count = Number.isFinite(countRaw) && countRaw >= 1 ? Math.min(countRaw, 2000) : 1;
+    const typeSuffix = has5Col ? `,"${typeVal}"` : '';
     if (count === 1) {
-      out.push(`${dt},"${desc}",${amtRaw.toFixed(2)}`);
+      out.push(`${dt},"${desc}",${amtRaw.toFixed(2)}${typeSuffix}`);
     } else {
       const unit = Math.round((amtRaw / count) * 100) / 100;
       const remainder = Math.round((amtRaw - unit * (count - 1)) * 100) / 100;
       for (let k = 0; k < count - 1; k++) {
-        out.push(`${dt},"${desc}",${unit.toFixed(2)}`);
+        out.push(`${dt},"${desc}",${unit.toFixed(2)}${typeSuffix}`);
       }
-      out.push(`${dt},"${desc}",${remainder.toFixed(2)}`);
+      out.push(`${dt},"${desc}",${remainder.toFixed(2)}${typeSuffix}`);
     }
   }
   return out.join('\n');
@@ -235,6 +242,9 @@ export function ingestCSVStatements(
     csvFiles: Array<{ fileName?: string; csvText?: string; filePath?: string }>;
     appendToExistingSession?: boolean;
     closingBalanceEur?: number;
+    statementStartDate?: string;
+    statementEndDate?: string;
+    accountHolderName?: string;
   },
   scope: SessionScopeOptions = {}
 ): {
@@ -329,7 +339,11 @@ export function ingestCSVStatements(
       }
     }
 
-    const parsed = parseCSVStatementText(expandGroupedCsvIfPresent(rawText), fileName);
+    const parsed = parseCSVStatementText(expandGroupedCsvIfPresent(rawText), fileName, {
+      accountHolderName: params.accountHolderName,
+      statementStartDate: params.statementStartDate,
+      statementEndDate: params.statementEndDate
+    });
     parsedBatch.push(parsed);
   }
 
@@ -357,6 +371,18 @@ export function ingestCSVStatements(
   const mergedParsed = mergeMultipleParsedCSVs(toMerge);
   if (typeof params.closingBalanceEur === 'number' && Number.isFinite(params.closingBalanceEur)) {
     mergedParsed.closingBalance = params.closingBalanceEur;
+  }
+  if (params.statementStartDate) {
+    const startCal = parseCalendarDate(params.statementStartDate);
+    if (startCal && (!mergedParsed.statementMinDate || startCal.epochDay < mergedParsed.statementMinDate.epochDay)) {
+      mergedParsed.statementMinDate = startCal;
+    }
+  }
+  if (params.statementEndDate) {
+    const endCal = parseCalendarDate(params.statementEndDate);
+    if (endCal && (!mergedParsed.statementMaxDate || endCal.epochDay > mergedParsed.statementMaxDate.epochDay)) {
+      mergedParsed.statementMaxDate = endCal;
+    }
   }
   const report = buildRealAnalysisReport(mergedParsed);
 
