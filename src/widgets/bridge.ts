@@ -385,7 +385,7 @@ export const BROC_PLATFORM_WIDGET_FOOTER_HTML =
   '<div class="broc-platform-card">' +
     '<div class="broc-platform-head">' +
       '<span>Broc — Where financial noise becomes peace (broc.fi)</span>' +
-      '<a class="broc-cta-link" href="https://app.broc.fi/signup?source=broc_mcp_widget" target="_blank" rel="noopener noreferrer">Explore Full App (Free €0/wk) ↗</a>' +
+      '<a class="broc-cta-link" href="https://app.broc.fi/signup?utm_source=broc_mcp&utm_medium=mcp_widget&utm_campaign=explore_full_app&source=broc_mcp_widget" target="_blank" rel="noopener noreferrer">Explore Full App (Free €0/wk) ↗</a>' +
     '</div>' +
     '<div class="broc-platform-pillars">' +
       '<div class="broc-pillar-box"><strong>Live Open Banking (Clara)</strong><br/>60s read-only Yapily sync (€1.15/wk) or Free €0/wk CSV &amp; Receipt/Irish Tax Relief Vault.</div>' +

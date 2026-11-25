@@ -17,6 +17,7 @@ import {
   resolveChatCsvInputs
 } from '../src/engines/csv-fetcher.js';
 import { isValidOpaqueSessionToken } from '../src/engines/session-store.js';
+import { _resetCdpAnalyticsCacheForTests } from '../src/engines/analytics.js';
 
 const REVOLUT_SAMPLE_CSV = `Type,Product,Started Date,Completed Date,Description,Amount,Fee,Currency,State,Balance
 TRANSFER,Current,2026-10-01 09:00:00,2026-10-01 09:05:00,Payroll Tech Ireland Ltd,3850.00,0.00,EUR,COMPLETED,8420.00
@@ -198,7 +199,11 @@ async function runVerification() {
   const toolNames = toolsList.tools.map(t => t.name).sort();
   assert.deepEqual(toolNames, [
     'analyze_bank_csv',
+    'analyze_dublin_housing',
+    'calculate_everyday_wealth_leaks',
+    'calculate_ireland_childcare_and_tax',
     'clear_statement_session',
+    'compare_dublin_commuter_towns',
     'compare_prices',
     'get_blog_post',
     'get_broc_docs',
@@ -206,8 +211,47 @@ async function runVerification() {
     'get_sample_spending_analysis',
     'list_blog_posts',
     'list_price_compare_categories',
-    'query_imported_transactions'
+    'query_imported_transactions',
+    'simulate_ireland_emigration'
   ]);
+
+  // Verify all 5 new Broc Data Lab MCP tools + interactive widget metadata
+  const dlHousingRes = await client.callTool({
+    name: 'analyze_dublin_housing',
+    arguments: { mode: 'both', grossAnnualSalary: 68000, postcodeOrArea: 'D8', buyerType: 'ftb', useHelpToBuy: true }
+  });
+  assert.ok(!dlHousingRes.isError);
+  const dlHousingMd = (dlHousingRes.content as Array<{ text: string }>)[0].text;
+  assert.ok(dlHousingMd.includes('Dublin 8') && dlHousingMd.includes('datalab.broc.fi'), 'Housing tool must output D8 metrics & Data Lab link');
+  assert.ok((dlHousingRes.structuredContent as { widget?: { interactiveUrl?: string } }).widget?.interactiveUrl?.includes('datalab.broc.fi'));
+
+  const dlCommuteRes = await client.callTool({
+    name: 'compare_dublin_commuter_towns',
+    arguments: { officeDaysPerWeek: 3, commuteMode: 'public_taxsaver', focusTown: 'Maynooth' }
+  });
+  assert.ok(!dlCommuteRes.isError);
+  assert.ok((dlCommuteRes.content as Array<{ text: string }>)[0].text.includes('Maynooth'));
+
+  const dlEmigrateRes = await client.callTool({
+    name: 'simulate_ireland_emigration',
+    arguments: { career: 'nurse', housingStyle: 'roomshare' }
+  });
+  assert.ok(!dlEmigrateRes.isError);
+  assert.ok((dlEmigrateRes.content as Array<{ text: string }>)[0].text.includes('Sydney'));
+
+  const dlChildcareRes = await client.callTool({
+    name: 'calculate_ireland_childcare_and_tax',
+    arguments: { partner1GrossEur: 70000, partner2GrossEur: 48000, region: 'dublin_south' }
+  });
+  assert.ok(!dlChildcareRes.isError);
+  assert.ok((dlChildcareRes.content as Array<{ text: string }>)[0].text.includes('NCS'));
+
+  const dlLeaksRes = await client.callTool({
+    name: 'calculate_everyday_wealth_leaks',
+    arguments: { focus: 'all', savingsBalanceEur: 25000, grossAnnualSalaryEur: 60000 }
+  });
+  assert.ok(!dlLeaksRes.isError);
+  assert.ok((dlLeaksRes.content as Array<{ text: string }>)[0].text.includes('DIRT'));
 
   const b64Csv = Buffer.from(REVOLUT_SAMPLE_CSV, 'utf8').toString('base64');
   const analyzeRes = await client.callTool({
@@ -295,6 +339,20 @@ async function runVerification() {
 
     const getCompare = await fetch(`${baseUrl}/api/v1/price-compare?q=broadband&spend=65`).then(r => r.json());
     assert.ok(getCompare.estimatedAnnualSavingsEur >= 300);
+
+    // Verify Data Lab Explorer Widget & REST /api/v1/datalab/* endpoints
+    const dlWidgetHtml = await fetch(`${baseUrl}/widgets/datalab-explorer`).then(r => r.text());
+    assert.ok(dlWidgetHtml.includes("method: 'ui/open-link'") && dlWidgetHtml.includes('datalab.broc.fi'));
+    const restHousing = await fetch(`${baseUrl}/api/v1/datalab/housing?mode=both&salary=65000&area=D6`).then(r => r.json());
+    assert.ok(restHousing.markdown.includes('Dublin 6') && restHousing.widget.kpis.length >= 3);
+    const restCommuter = await fetch(`${baseUrl}/api/v1/datalab/commuter?officeDays=3&town=Naas`).then(r => r.json());
+    assert.ok(restCommuter.markdown.includes('Naas'));
+    const restEmigrate = await fetch(`${baseUrl}/api/v1/datalab/emigrate?career=software`).then(r => r.json());
+    assert.ok(restEmigrate.ranked.length === 7);
+    const restChildcare = await fetch(`${baseUrl}/api/v1/datalab/childcare?partner1Gross=65000&partner2Gross=45000`).then(r => r.json());
+    assert.ok(typeof restChildcare.effectiveHourlyWage === 'number' && restChildcare.markdown.includes('NCS'));
+    const restLeaks = await fetch(`${baseUrl}/api/v1/datalab/everyday-leaks?focus=all&savingsBalance=20000`).then(r => r.json());
+    assert.ok(restLeaks.markdown.includes('DIRT'));
 
     // 3b. Verify REST Opaque Token Security (User B CANNOT read User A's transactions via "default" or guessing)
     const userAUpload = await fetch(`${baseUrl}/api/v1/csv/analyze`, {
@@ -472,6 +530,7 @@ async function runVerification() {
     'assets/icon-dark.png',
     'assets/logo.png',
     'assets/logo-dark.png',
+    'skills/broc-datalab-ireland/SKILL.md',
     'skills/broc-knowledge-and-blog/SKILL.md',
     'skills/clara-csv-analyst/SKILL.md',
     'skills/clive-price-strategist/SKILL.md'
@@ -485,7 +544,7 @@ async function runVerification() {
   });
   await stdioClient.connect(stdioTransport);
   const stdioTools = await stdioClient.listTools();
-  assert.equal(stdioTools.tools.length, 10);
+  assert.equal(stdioTools.tools.length, 15);
   await stdioClient.close();
 
   // Verify standalone Node bundle (dist/clara-engine.mjs) AND Python auditor (clara_audit.py)
@@ -561,7 +620,114 @@ async function runVerification() {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 
-  console.log('\nALL BROC MCP, SECURITY ISOLATION & ZERO-INSTALL CHECKS PASSED!');
+  console.log('5. Verifying Privacy-Safe CDP Analytics Telemetry & UTM Attribution...');
+  _resetCdpAnalyticsCacheForTests();
+  const capturedCdpCalls: Array<{ path: string; body: Record<string, unknown> }> = [];
+  const mockCdpServer = http.createServer((req, res) => {
+    const chunks: Buffer[] = [];
+    req.on('data', chunk => chunks.push(chunk));
+    req.on('end', () => {
+      const raw = Buffer.concat(chunks).toString('utf8');
+      let parsed: Record<string, unknown> = {};
+      try {
+        parsed = JSON.parse(raw);
+      } catch {
+        // ignore
+      }
+      capturedCdpCalls.push({ path: req.url || '', body: parsed });
+      res.writeHead(req.url?.endsWith('/session/start') ? 201 : 202, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: true }));
+    });
+  });
+  await new Promise<void>(resolve => mockCdpServer.listen(0, '127.0.0.1', () => resolve()));
+  const cdpAddr = mockCdpServer.address() as { port: number };
+  process.env.BROC_CDP_ENABLED = '1';
+  process.env.BROC_CDP_URL = `http://127.0.0.1:${cdpAddr.port}/v1/cdp`;
+
+  const telemetryApp = createBrocHttpApp();
+  const telemetryHttp = http.createServer(telemetryApp);
+  await new Promise<void>(resolve => telemetryHttp.listen(0, '127.0.0.1', () => resolve()));
+  const telemetryAddr = telemetryHttp.address() as { port: number };
+  const telemetryBase = `http://127.0.0.1:${telemetryAddr.port}`;
+
+  try {
+    const tClient = new Client({ name: 'claude-desktop-test', version: '2.0.0' });
+    const tTransport = new StreamableHTTPClientTransport(new URL(`${telemetryBase}/mcp`));
+    await tClient.connect(tTransport);
+
+    const tAnalyze = await tClient.callTool({
+      name: 'analyze_bank_csv',
+      arguments: { csvText: REVOLUT_SAMPLE_CSV, fileName: 'revolut_oct.csv' }
+    });
+    assert.ok(!tAnalyze.isError);
+    const tAnalyzeMd = (tAnalyze.content as Array<{ text: string }>)[0].text;
+    assert.ok(tAnalyzeMd.includes('utm_source=broc_mcp'), 'Markdown CTA links must carry utm_source=broc_mcp');
+
+    await tClient.callTool({
+      name: 'compare_prices',
+      arguments: { query: '1Gb fibre broadband', currentProvider: 'Virgin Media', currentMonthlySpend: 65 }
+    });
+    await tClient.close();
+
+    // Trigger REST & asset routes as well
+    await fetch(`${telemetryBase}/api/v1/price-compare?q=broadband&spend=65`);
+    await fetch(`${telemetryBase}/skill.md`);
+    const tLaunchHtml = await fetch(`${telemetryBase}/launch`).then(r => r.text());
+    assert.ok(tLaunchHtml.includes('G-0619QLR223'), '/launch must include GA4 tracking snippet');
+    const tWidgetHtml = await fetch(`${telemetryBase}/widgets/spending-dashboard`).then(r => r.text());
+    assert.ok(tWidgetHtml.includes('utm_source=broc_mcp&utm_medium=mcp_widget'), 'Widget CTA must include UTM attribution');
+
+    // Give fire-and-forget telemetry requests a moment to land on local mock server
+    await new Promise(resolve => setTimeout(resolve, 250));
+
+    const sessionStarts = capturedCdpCalls.filter(c => c.path === '/v1/cdp/session/start');
+    const identifies = capturedCdpCalls.filter(c => c.path === '/v1/cdp/identify');
+    const trackEvents = capturedCdpCalls.filter(c => c.path === '/v1/cdp/track');
+
+    assert.ok(sessionStarts.length >= 1, 'Expected at least 1 CDP /session/start call');
+    assert.ok(identifies.length >= 1, 'Expected at least 1 CDP /identify call');
+    assert.ok(trackEvents.length >= 5, `Expected >= 5 CDP /track events, got ${trackEvents.length}`);
+
+    const guestPattern = /^gst_[a-zA-Z0-9_-]{8,64}$/;
+    const sessionPattern = /^ses_[a-zA-Z0-9_-]{8,64}$/;
+    for (const call of sessionStarts) {
+      assert.match(String(call.body.guest_id), guestPattern);
+      assert.match(String(call.body.session_id), sessionPattern);
+      assert.equal((call.body.context as Record<string, unknown>).app_surface, 'mcp');
+    }
+
+    const eventNames = trackEvents.map(e => String(e.body.event_name));
+    assert.ok(eventNames.includes('mcp_session_start'), 'Expected mcp_session_start event');
+    assert.ok(eventNames.includes('mcp_tool_call'), 'Expected mcp_tool_call event');
+    assert.ok(eventNames.includes('mcp_rest_call'), 'Expected mcp_rest_call event');
+    assert.ok(eventNames.includes('mcp_asset_fetch'), 'Expected mcp_asset_fetch event');
+
+    const analyzeToolEvent = trackEvents.find(
+      e => e.body.event_name === 'mcp_tool_call' && (e.body.properties as Record<string, unknown>).tool_name === 'analyze_bank_csv'
+    );
+    assert.ok(analyzeToolEvent, 'Expected analyze_bank_csv mcp_tool_call event');
+    assert.equal((analyzeToolEvent.body.properties as Record<string, unknown>).bank_type, 'Revolut');
+    assert.equal((analyzeToolEvent.body.properties as Record<string, unknown>).success, true);
+    assert.equal((analyzeToolEvent.body.context as Record<string, unknown>).client_name, 'claude-desktop-test');
+    assert.equal((analyzeToolEvent.body.context as Record<string, unknown>).client_hint, 'claude');
+
+    // Strict privacy guarantee: zero CSV rows, merchants, or monetary amounts in any CDP payload
+    const serialized = JSON.stringify(capturedCdpCalls);
+    assert.ok(!serialized.includes('Payroll Tech'), 'Must never leak employer/salary text to CDP');
+    assert.ok(!serialized.includes('Dunnes Stores'), 'Must never leak merchant names to CDP');
+    assert.ok(!serialized.includes('3850'), 'Must never leak salary/transaction amounts to CDP');
+    assert.ok(!serialized.includes('6183.54'), 'Must never leak account balances to CDP');
+    assert.ok(!serialized.includes('Virgin Media'), 'Must never leak user current provider name to CDP');
+
+    console.log(`   ✓ Privacy-safe CDP telemetry (${capturedCdpCalls.length} calls) & UTM attribution passed`);
+  } finally {
+    delete process.env.BROC_CDP_ENABLED;
+    delete process.env.BROC_CDP_URL;
+    await new Promise<void>(resolve => telemetryHttp.close(() => resolve()));
+    await new Promise<void>(resolve => mockCdpServer.close(() => resolve()));
+  }
+
+  console.log('\nALL BROC MCP, SECURITY ISOLATION, TELEMETRY & ZERO-INSTALL CHECKS PASSED!');
 }
 
 runVerification().catch(err => {

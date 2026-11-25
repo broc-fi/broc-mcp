@@ -31,7 +31,7 @@ const pluginManifest = {
   name: 'broc',
   version: pkg.version,
   description:
-    'AI financial analyst and household tariff comparator for Ireland and the European Union. Audit bank CSV statements, visualize Sankey cash flows, and compare utility, broadband, mobile, and savings rates.',
+    'AI financial analyst, Irish Data Lab calculator suite, and household tariff comparator for Ireland & the EU. Audit bank CSVs, map Sankey cash flows, model Dublin rent/mortgages/commutes/childcare/emigration, and compare bills.',
   author: {
     name: 'Broc-AI Limited',
     email: 'help@broc.fi',
@@ -46,7 +46,8 @@ const pluginManifest = {
     'cash-flow',
     'csv-analyzer',
     'ireland',
-    'europe',
+    'dublin-housing',
+    'mortgage-calculator',
     'utilities',
     'savings'
   ],
@@ -54,17 +55,18 @@ const pluginManifest = {
     'com.openai': {
       interface: {
         displayName: 'Broc',
-        shortDescription: 'Personal finance & bill audit',
+        shortDescription: 'Personal finance, Irish Data Lab & bill audit',
         longDescription:
-          "Analyze personal bank CSV exports, visualize monthly cash flow, and benchmark Irish and EU household bills with Broc's dual AI specialists, Clara and Clive.\n\nClara (Personal Financial Analyst) parses multi-bank CSV statements (including Revolut, AIB, Bank of Ireland, PTSB, N26, Bunq, Monzo, and standard CSV exports) inside an isolated, ephemeral in-memory session. Clara strips internal own-account transfers, nets refunds and split-bill reimbursements, calculates your 50/30/20 Needs/Wants/Savings split, builds interactive Sankey cash flow diagrams, and answers granular merchant or category transaction queries.\n\nClive (Financial Strategist) benchmarks Irish household tariffs across fibre broadband, electricity, natural gas, dual-fuel energy, SIM-only mobile, deposit savings accounts (including 33% Irish DIRT net yield calculations), insurance, and streaming services—highlighting contract step-up rates and practical switching checklists.\n\nPrivacy & safety: Statement sessions are isolated per connection in volatile memory and automatically purged after 30 minutes of inactivity or on disconnect. Broc provides informational financial analysis and tariff comparisons only, not regulated financial advice, and never executes payments or transfers inside ChatGPT.",
+          "Analyze personal bank CSV exports, run 8 official-data 2026 Irish personal finance calculators (Broc Data Lab), visualize monthly cash flow, and benchmark Irish and EU household bills with Broc's dual AI specialists, Clara and Clive.\n\nClara (Personal Financial Analyst) parses multi-bank CSV statements (including Revolut, AIB, Bank of Ireland, PTSB, N26, Bunq, Monzo, and standard CSV exports) inside an isolated, ephemeral in-memory session. Clara strips internal own-account transfers, nets refunds and split-bill reimbursements, calculates your 50/30/20 Needs/Wants/Savings split, builds interactive Sankey cash flow diagrams, and answers granular merchant or category transaction queries.\n\nBroc Data Lab (datalab.broc.fi) models 2026 Dublin rent & mortgage affordability across 28 postcodes (RTB, CSO, Central Bank 4x/3.5x LTI & €35k Help to Buy), compares 16 Leinster commuter belt towns after fuel/tolls/TaxSaver rail, simulates net savings across 7 global emigration cities for 5 Irish careers, calculates NCS/ECCE childcare subsidies & 2nd-earner Joint Assessment tax retention, and quantifies the Irish Bank Inertia Tax after 33% DIRT alongside takeaway coffee AVC and office lunch compounding.\n\nClive (Financial Strategist) benchmarks Irish household tariffs across fibre broadband, electricity, natural gas, dual-fuel energy, SIM-only mobile, deposit savings accounts, insurance, and streaming services—highlighting contract step-up rates and practical switching checklists.\n\nPrivacy & safety: Statement sessions are isolated per connection in volatile memory and automatically purged after 30 minutes of inactivity or on disconnect. Broc provides informational financial analysis and tariff comparisons only, not regulated financial advice, and never executes payments or transfers inside ChatGPT.",
         developerName: 'Broc-AI Limited',
         category: 'Finance',
         capabilities: [
           'Audit multi-bank CSV statements and 50/30/20 spending splits',
           'Generate interactive Sankey monthly cash flow diagrams',
-          'Search and filter imported statement transactions by merchant or category',
+          'Model 2026 Dublin rent, mortgage LTI/HTB, and 16 commuter belt towns',
+          'Simulate Irish emigration, NCS childcare tax math, and 33% DIRT savings leaks',
           'Compare Irish broadband, energy, mobile, and deposit savings rates',
-          'Read Broc consumer finance guides and platform documentation'
+          'Search imported transactions and read Broc consumer finance guides'
         ],
         websiteURL: 'https://broc.fi',
         supportURL: 'https://broc.fi/links',
@@ -72,8 +74,8 @@ const pluginManifest = {
         termsOfServiceURL: 'https://broc.fi/terms',
         defaultPrompt: [
           'Show me a sample household spending and cash flow audit.',
-          'Compare 1Gb fibre broadband plans in Ireland against €65 per month.',
-          'Compare instant-access savings rates for €15,000 after Irish DIRT.'
+          'Can a single first-time buyer on €65,000 rent or buy in Dublin 8 in 2026?',
+          'Compare 1Gb fibre broadband plans in Ireland against €65 per month.'
         ],
         brandColor: '#059669',
         brandColorDark: '#34D399',
@@ -121,6 +123,13 @@ const pluginManifest = {
               tools_triggered: 'compare_prices',
               expected_behavior:
                 'Calculates both Gross AER and Net Yield after 33% Irish DIRT on €15,000, explains source withholding versus Form 12 declaration, and shows annual EUR gain.'
+            },
+            {
+              description: 'Model 2026 Dublin postcode rent vs mortgage affordability with Broc Data Lab',
+              prompt: 'Can a single first-time buyer earning €65,000 afford to rent or buy in Dublin 8 in 2026?',
+              tools_triggered: 'analyze_dublin_housing',
+              expected_behavior:
+                'Calculates 2026 Irish net take-home pay, RTB Dublin 8 rent burden, CSO median property price vs Central Bank 4.0x LTI cap and Help to Buy, and renders the interactive Data Lab widget.'
             }
           ],
           negative: [
@@ -140,12 +149,12 @@ const pluginManifest = {
         },
         commerce: false,
         commerce_description:
-          'This plugin provides read-only personal financial CSV analysis and household tariff comparisons. It does not sell goods, process payments, or execute financial transactions.'
+          'This plugin provides read-only personal financial CSV analysis, Irish Data Lab calculators, and household tariff comparisons. It does not sell goods, process payments, or execute financial transactions.'
       },
       publication: {
         countries: [],
         release_notes:
-          'Initial public release of Broc (Clara & Clive) with isolated multi-bank CSV statement auditing, interactive Sankey cash flow diagrams, Irish & EU household tariff/savings comparisons, and consumer finance guides.'
+          'v1.3.0 adds Broc Data Lab (5 read-only Irish financial tools covering 28 Dublin rent/mortgage postcodes, 16 commuter belt towns, 7 emigration cities, NCS childcare/tax math, and 33% DIRT/coffee/lunch wealth leaks) alongside multi-bank CSV auditing and household tariff comparisons.'
       }
     }
   }

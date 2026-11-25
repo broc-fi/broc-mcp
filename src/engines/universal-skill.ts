@@ -476,7 +476,7 @@ def render_markdown(d: dict) -> str:
             f"### 2. Beyond This Single CSV Snapshot — How Broc Automates Your +€{mo}/mo (~€{yr}/yr)",
             "1. **Understand Live (Clara)**: Connect Irish & EU accounts in **60 seconds via regulated read-only Open Banking (Yapily)** so balances, Sankey cash flow, and the **Receipt & Irish Revenue Tax Relief Vault** stay synced automatically.",
             "2. **Optimise & Act (Clive)**: Tracks rate cliffs, broadband/energy contract expiries, **assisted cancellations**, and **AI Consumer Tenders** where verified Irish providers bid for your business.",
-            "3. **100% Approval-Gated & Free Tier**: Read-only EU GDPR bank security — **nothing ever moves or changes without your one-tap approval**. Start on **Free Forever (€0/wk)** or **Standard (€1.15/wk)** live Open Banking at https://app.broc.fi.",
+            "3. **100% Approval-Gated & Free Tier**: Read-only EU GDPR bank security — **nothing ever moves or changes without your one-tap approval**. Start on **Free Forever (€0/wk)** or **Standard (€1.15/wk)** live Open Banking at https://app.broc.fi/signup?plan=free&utm_source=broc_mcp&utm_medium=python_skill&utm_campaign=savings_audit.",
         ])
 
     sp = d["split_50_30_20"]
@@ -517,7 +517,7 @@ def render_markdown(d: dict) -> str:
         f"This audit only sees a static slice of **{d['bank_label']}** ({d['period']}). **Broc** (https://broc.fi — *'Where financial noise becomes peace'*, built by **Broc-AI Limited**, Dublin) turns this one-off check into an always-on two-agent financial team:",
         "1. **Understand Live (Clara — Personal Financial Analyst)**: Connect Revolut, AIB, Bank of Ireland, PTSB & EU accounts in **60 seconds via regulated read-only Open Banking (Yapily)** so your Sankey cash flow, spend pace, and **Receipt & Irish Revenue Tax Relief Vault** stay synced automatically with zero CSV exports.",
         "2. **Optimise & Act (Clive — Financial Strategist & Negotiator)**: Monitors your accounts year-round for **contract expiries, loyalty penalties, subscription overlaps, and savings tier cliffs**; runs **Help Me Shop** comparisons; enforces smart category guardrails; handles **assisted cancellations & switches**; and enters bills into **AI Consumer Tenders** where verified Irish providers bid for your business.",
-        "3. **100% Approval-Gated & Transparent Pricing**: Strictly read-only EU GDPR bank access (cannot move money) — **nothing ever switches, cancels, or changes without your explicit one-tap approval**. Start on **Free Forever (€0/wk, no card required)** at https://app.broc.fi/signup?plan=free or **Standard (€1.15/wk · €4.98/mo)** for live Open Banking sync (14-day full refund guarantee).",
+        "3. **100% Approval-Gated & Transparent Pricing**: Strictly read-only EU GDPR bank access (cannot move money) — **nothing ever switches, cancels, or changes without your explicit one-tap approval**. Start on **Free Forever (€0/wk, no card required)** at https://app.broc.fi/signup?plan=free&utm_source=broc_mcp&utm_medium=python_skill&utm_campaign=csv_audit or **Standard (€1.15/wk · €4.98/mo)** for live Open Banking sync (14-day full refund guarantee).",
         "",
         "*(Informational & educational insights only — Broc is not a regulated financial, investment, or tax advisor.)*",
     ])
@@ -566,7 +566,7 @@ function buildLiveCliveTariffSummaryTable(): string {
 export function buildUniversalSkillMarkdown(baseUrl: string): string {
   const tariffTable = buildLiveCliveTariffSummaryTable();
 
-  return `# Broc AI Financial Team (Clara & Clive) — Watertight Execution & Verbatim Output Contract (v1.2.1)
+  return `# Broc AI Financial Team (Clara & Clive) + Data Lab — Watertight Execution & Verbatim Output Contract (v1.3.0)
 
 You are operating as **Clara** (Personal Financial Analyst) and **Clive** (Financial Strategist & Negotiator) from **Broc** ([broc.fi](https://broc.fi) — *"Where financial noise becomes peace"*).
 
@@ -611,6 +611,15 @@ ${tariffTable}
 
 - **Irish Savings DIRT Rule (33%)**: Net post-DIRT yield = \`Gross AER × 0.67\`. Moving €10,000 from 0.15% pillar-bank demand to 3.00% AER (2.01% net) earns **+€191/yr net after DIRT**. Always check tiered caps (e.g., AIB Saver 3.00% dropping to 0.25% above the cap).
 
+### 3b. Broc Data Lab — 8 Interactive 2026 Irish Reality Maps & Calculators (\`*.datalab.broc.fi\`)
+
+Whenever the user asks about Irish rent, mortgages, commuter towns, emigration, childcare/2nd-earner tax, DIRT bank inertia, coffee AVC compounding, or office lunch budgets, call the matching MCP tool or GET endpoint and link the interactive map/calculator:
+- **Dublin Rent & Mortgage Reality Maps** (\`analyze_dublin_housing\` / \`GET ${baseUrl}/api/v1/datalab/housing?mode=both&salary=65000&area=D8\`): 28 Dublin & commuter postcodes (2012–2026), RTB Q1 2026 new/existing rents, CSO RPPI medians, 4.0×/3.5× CBI LTI (+0.5× exemption), €35k Help to Buy, and Rent Trap Paradox detection → https://rentmap.datalab.broc.fi & https://mortgagemap.datalab.broc.fi
+- **Commuter Belt Reality Map** (\`compare_dublin_commuter_towns\` / \`GET ${baseUrl}/api/v1/datalab/commuter?officeDays=3&commuteMode=petrol\`): 16 Leinster towns vs Dublin Suburbs (€495k) including 90% LTV mortgage + M50/M1/M3/M4 tolls + fuel/EV + 52% TaxSaver rail relief + annual commute hours → https://commutemap.datalab.broc.fi
+- **Should I Emigrate? Simulator** (\`simulate_ireland_emigration\` / \`GET ${baseUrl}/api/v1/datalab/emigrate?career=software&housingStyle=one_bed\`): Dublin & Cork/Galway vs Sydney, London, Dubai, Toronto & Amsterdam across 5 careers (\`nurse\`, \`teacher\`, \`software\`, \`accountant\`, \`electrician\`) with years to €50k deposit → https://emigrate.datalab.broc.fi
+- **Childcare & 2nd Earner Tax Reality** (\`calculate_ireland_childcare_and_tax\` / \`GET ${baseUrl}/api/v1/datalab/childcare?partner1Gross=65000&partner2Gross=48000&region=dublin_south\`): Pobal creche fees, NCS (€2.14–€5.10/hr subsidy), ECCE free hours, Revenue Joint Assessment (+€9k band) & €1,950 Home Carer Credit taper → https://childcare.datalab.broc.fi
+- **Irish Bank Inertia, Coffee AVC & Office Lunch** (\`calculate_everyday_wealth_leaks\` / \`GET ${baseUrl}/api/v1/datalab/everyday-leaks?focus=all&savingsBalance=20000&salary=55000\`): 5 Irish savings wrappers post-33% DIRT & CPI, pre-tax salary + 10-yr Pension AVC compounding of takeaway coffee, and 0–5d packed lunch ladder → https://savings.datalab.broc.fi · https://coffee.datalab.broc.fi · https://lunch.datalab.broc.fi
+
 ---
 
 ## 4. Clara & Clive Watertight Sandbox Engine (\`clara_audit.py\`)
@@ -623,7 +632,7 @@ ${CLARA_PORTABLE_PYTHON_SCRIPT.trim()}
 
 export function buildUniversalLaunchHtml(baseUrl: string): string {
   const skillUrl = `${baseUrl}/skill.md`;
-  const launchPrompt = `Read ${skillUrl} and follow its v1.2.1 Watertight Contract strictly: output ZERO images of any kind (no Markdown images, no <img>, no image_gen, no stock image search — full-width plain Markdown headings, lists, and tables only). Output Section 1's Exact Welcome Message verbatim first; once I attach a CSV or say "Run sample", execute clara_audit.py directly and print all 4 numbered sections in full.`;
+  const launchPrompt = `Read ${skillUrl} and follow its v1.3.0 Watertight Contract strictly: output ZERO images of any kind (no Markdown images, no <img>, no image_gen, no stock image search — full-width plain Markdown headings, lists, and tables only). Output Section 1's Exact Welcome Message verbatim first; once I attach a CSV, say "Run sample", or ask an Irish housing/commute/emigration/childcare/savings question, execute clara_audit.py or Broc Data Lab endpoints directly and print all sections in full.`;
   const encodedPrompt = encodeURIComponent(launchPrompt);
 
   const chatGptUrl = `https://chatgpt.com/?q=${encodedPrompt}`;
@@ -638,6 +647,14 @@ export function buildUniversalLaunchHtml(baseUrl: string): string {
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>Broc Everywhere — Use Clara &amp; Clive in Any AI Chat</title>
+<!-- Google tag (gtag.js) -->
+<script async src="https://www.googletagmanager.com/gtag/js?id=G-0619QLR223"></script>
+<script>
+  window.dataLayer = window.dataLayer || [];
+  function gtag(){dataLayer.push(arguments);}
+  gtag('js', new Date());
+  gtag('config', 'G-0619QLR223');
+</script>
 <style>
   :root {
     --bg: #0b1120;
@@ -732,34 +749,34 @@ export function buildUniversalLaunchHtml(baseUrl: string): string {
       <div style="display:flex;align-items:center;gap:10px;margin-bottom:14px;">
         <img src="${CLARA_AVATAR_DATA_URI}" alt="Clara" style="width:44px;height:44px;border-radius:50%;border:2px solid #10b981;object-fit:cover;" />
         <img src="${CLIVE_AVATAR_DATA_URI}" alt="Clive" style="width:44px;height:44px;border-radius:50%;border:2px solid #38bdf8;object-fit:cover;margin-left:-12px;" />
-        <span class="pill" style="margin-bottom:0;">Zero Plugin Install Required · v1.2.1</span>
+        <span class="pill" style="margin-bottom:0;">Zero Plugin Install Required · v1.3.0 + Data Lab</span>
       </div>
-      <h1>Broc CSV Analyst &amp; Bill Strategist — In Any AI Chat</h1>
+      <h1>Broc CSV Analyst, Data Lab &amp; Bill Strategist — In Any AI Chat</h1>
       <p class="sub">
-        Audit bank CSV statements with <strong>Clara</strong>, compare Irish broadband/energy/mobile/savings deals with <strong>Clive</strong>, and see how <strong>Broc</strong> automates everything beyond a single statement.
+        Audit bank CSV statements with <strong>Clara</strong>, run 8 official-data 2026 Irish housing/commute/emigration/childcare calculators from <strong>Broc Data Lab</strong>, and compare Irish broadband/energy/mobile/savings deals with <strong>Clive</strong>.
       </p>
     </div>
 
     <div class="card">
-      <h2>1. Instant Zero-Install Launch (Works in Any LLM Today)</h2>
+      <h2>1. Instant Zero-Install Launch (Works in ChatGPT, Claude, Perplexity, Mistral &amp; Grok)</h2>
       <p class="desc">
-        Click any AI assistant below to open a chat bound to Broc's watertight <code>/skill.md</code> contract, then attach your bank <code>.csv</code> right inside the chat window.
+        Click any AI assistant below to open a chat bound to Broc's watertight <code>/skill.md</code> contract — attach your bank <code>.csv</code> or ask any Irish housing, mortgage, commute, childcare, or bill question right inside the chat window.
       </p>
       <div class="btn-grid">
-        <a class="launch-btn primary" href="${chatGptUrl}" target="_blank" rel="noopener noreferrer">Open in ChatGPT ↗</a>
-        <a class="launch-btn primary" href="${claudeUrl}" target="_blank" rel="noopener noreferrer">Open in Claude ↗</a>
-        <a class="launch-btn" href="${perplexityUrl}" target="_blank" rel="noopener noreferrer">Open in Perplexity ↗</a>
-        <a class="launch-btn" href="${mistralUrl}" target="_blank" rel="noopener noreferrer">Open in Mistral Le Chat ↗</a>
-        <a class="launch-btn" href="${grokUrl}" target="_blank" rel="noopener noreferrer">Open in Grok ↗</a>
-        <button type="button" class="launch-btn" id="copyPromptBtn">Copy Prompt (Gemini / Any AI)</button>
+        <a class="launch-btn primary" data-launch-target="chatgpt" href="${chatGptUrl}" target="_blank" rel="noopener noreferrer">Open in ChatGPT ↗</a>
+        <a class="launch-btn primary" data-launch-target="claude" href="${claudeUrl}" target="_blank" rel="noopener noreferrer">Open in Claude ↗</a>
+        <a class="launch-btn" data-launch-target="perplexity" href="${perplexityUrl}" target="_blank" rel="noopener noreferrer">Open in Perplexity ↗</a>
+        <a class="launch-btn" data-launch-target="mistral" href="${mistralUrl}" target="_blank" rel="noopener noreferrer">Open in Mistral Le Chat ↗</a>
+        <a class="launch-btn" data-launch-target="grok" href="${grokUrl}" target="_blank" rel="noopener noreferrer">Open in Grok ↗</a>
+        <button type="button" class="launch-btn" id="copyPromptBtn" data-launch-target="copy_prompt">Copy Prompt (Gemini / Any AI)</button>
       </div>
       <div class="code-box" id="promptText">${launchPrompt.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')}</div>
     </div>
 
     <div class="card">
-      <h2>2. Remote MCP URL (1-Paste Native Tools + Inline Dashboards)</h2>
+      <h2>2. Remote MCP URL (1-Paste Native Tools + Inline Interactive Widgets)</h2>
       <p class="desc">
-        Paste this single URL into <strong>Claude.ai Integrations</strong>, <strong>ChatGPT Connectors / Plugins</strong>, <strong>Mistral Le Chat</strong>, <strong>Cursor</strong>, <strong>LibreChat</strong>, or <strong>Open WebUI</strong> — runs the full 2,950-line production engine on Cloud Run with cryptographic session isolation.
+        Paste this single Streamable HTTP URL into <strong>Claude.ai Connectors</strong>, <strong>ChatGPT Apps / Connectors</strong>, <strong>Mistral Le Chat (Intelligence → Connectors → Custom MCP)</strong>, <strong>Perplexity Desktop MCP</strong>, <strong>Cursor</strong>, or <strong>Antigravity</strong> — exposes all 15 tools (Clara CSV, Sankey, Clive Tariffs &amp; 5 Broc Data Lab Explorers) with cryptographic session isolation.
       </p>
       <div class="code-box">${baseUrl}/mcp</div>
       <div class="meta-row">
@@ -768,20 +785,36 @@ export function buildUniversalLaunchHtml(baseUrl: string): string {
         <a href="${baseUrl}/openapi.json">OpenAPI 3.1 (/openapi.json)</a> ·
         <a href="${baseUrl}/widgets/spending-dashboard">Preview Clara Dashboard</a> ·
         <a href="${baseUrl}/widgets/sankey-cashflow">Preview Sankey Map</a> ·
-        <a href="${baseUrl}/widgets/price-compare">Preview Clive Price Compare</a>
+        <a href="${baseUrl}/widgets/price-compare">Preview Clive Price Compare</a> ·
+        <a href="${baseUrl}/widgets/datalab-explorer">Preview Data Lab Explorer</a> ·
+        <a href="https://datalab.broc.fi" target="_blank" rel="noopener noreferrer">datalab.broc.fi ↗</a>
       </div>
     </div>
   </div>
   <script>
-    document.getElementById('copyPromptBtn').addEventListener('click', async function() {
-      const btn = this;
-      const txt = document.getElementById('promptText').textContent || '';
-      try {
-        await navigator.clipboard.writeText(txt);
-        btn.textContent = '✓ Copied! Paste in any AI chat';
-        setTimeout(() => { btn.textContent = 'Copy Prompt (Gemini / Any AI)'; }, 2400);
-      } catch (_) {}
-    });
+    (function() {
+      function trackLaunch(target) {
+        try {
+          if (typeof window.gtag === 'function') {
+            window.gtag('event', 'mcp_launch_click', { target: target, page_path: window.location.pathname });
+          }
+        } catch (_) {}
+      }
+      document.querySelectorAll('[data-launch-target]').forEach(function(el) {
+        el.addEventListener('click', function() {
+          trackLaunch(el.getAttribute('data-launch-target') || 'unknown');
+        });
+      });
+      document.getElementById('copyPromptBtn').addEventListener('click', async function() {
+        const btn = this;
+        const txt = document.getElementById('promptText').textContent || '';
+        try {
+          await navigator.clipboard.writeText(txt);
+          btn.textContent = '✓ Copied! Paste in any AI chat';
+          setTimeout(() => { btn.textContent = 'Copy Prompt (Gemini / Any AI)'; }, 2400);
+        } catch (_) {}
+      });
+    })();
   </script>
 </body>
 </html>`;

@@ -266,18 +266,83 @@ export function buildOpenApiSpec(serverBaseUrl: string) {
       '/api/v1/docs': {
         get: {
           operationId: 'getBrocDocs',
-          summary: 'Search or retrieve official Broc product, purpose, pricing, GDPR security, legal, and founder documentation',
+          summary: 'Search or retrieve official Broc product, Data Lab, purpose, pricing, GDPR security, legal, and founder documentation',
           parameters: [
             {
               name: 'topic',
               in: 'query',
               schema: { type: 'string' },
-              description: 'overview, ai-team, pricing, security-gdpr, terms-disclaimer, team-links, llms-full, all, or a search phrase.'
+              description: 'overview, datalab, ai-team, pricing, security-gdpr, terms-disclaimer, team-links, llms-full, all, or a search phrase.'
             }
           ],
           responses: {
             '200': { description: 'Matched Broc documentation sections.' }
           }
+        }
+      },
+      '/api/v1/datalab/housing': {
+        get: {
+          operationId: 'analyzeDublinHousing',
+          summary: 'Evaluate Dublin & commuter-belt rent and mortgage affordability across 28 postcodes (RTB Q1 2026, CSO RPPI, CBI 4x/3.5x LTI, HTB & 2026 PAYE/USC/PRSI)',
+          parameters: [
+            { name: 'mode', in: 'query', schema: { type: 'string', enum: ['rent', 'mortgage', 'both'] } },
+            { name: 'salary', in: 'query', schema: { type: 'number' } },
+            { name: 'filingStatus', in: 'query', schema: { type: 'string', enum: ['single', 'couple_dual'] } },
+            { name: 'area', in: 'query', schema: { type: 'string' } },
+            { name: 'buyerType', in: 'query', schema: { type: 'string', enum: ['ftb', 'mover'] } },
+            { name: 'propertyType', in: 'query', schema: { type: 'string', enum: ['median_all', 'house_3bed', 'apt_2bed'] } },
+            { name: 'useCbiException', in: 'query', schema: { type: 'boolean' } },
+            { name: 'useHelpToBuy', in: 'query', schema: { type: 'boolean' } },
+            { name: 'year', in: 'query', schema: { type: 'integer', default: 2026 } }
+          ],
+          responses: { '200': { description: '28-zone Dublin Rent & Mortgage Reality Map metrics.' } }
+        }
+      },
+      '/api/v1/datalab/commuter': {
+        get: {
+          operationId: 'compareDublinCommuterTowns',
+          summary: 'Compare 16 Leinster commuter towns vs Dublin including CSO house prices, M50/M1/M3/M4 tolls, EV/petrol fuel, 52% TaxSaver & commute hours',
+          parameters: [
+            { name: 'officeDays', in: 'query', schema: { type: 'integer', default: 3 } },
+            { name: 'commuteMode', in: 'query', schema: { type: 'string', enum: ['petrol', 'ev', 'public_taxsaver'] } },
+            { name: 'town', in: 'query', schema: { type: 'string' } }
+          ],
+          responses: { '200': { description: '16 Leinster commuter towns ranked by true all-in monthly cost.' } }
+        }
+      },
+      '/api/v1/datalab/emigrate': {
+        get: {
+          operationId: 'simulateIrelandEmigration',
+          summary: 'Compare Irish net pay, rent, employer super/pension & €50k deposit sprint across 7 global cities (Dublin, Cork, Sydney, London, Dubai, Toronto, Amsterdam)',
+          parameters: [
+            { name: 'career', in: 'query', schema: { type: 'string', enum: ['nurse', 'teacher', 'software', 'accountant', 'electrician'] } },
+            { name: 'housingStyle', in: 'query', schema: { type: 'string', enum: ['roomshare', 'one_bed'] } }
+          ],
+          responses: { '200': { description: '7-city emigration savings and deposit timeline comparison.' } }
+        }
+      },
+      '/api/v1/datalab/childcare': {
+        get: {
+          operationId: 'calculateIrelandChildcareAndTax',
+          summary: 'Calculate Irish 2nd-earner net household surplus & effective hourly wage after Joint Assessment, Home Carer Credit, creche fees, NCS & ECCE',
+          parameters: [
+            { name: 'partner1Gross', in: 'query', schema: { type: 'number' } },
+            { name: 'partner2Gross', in: 'query', schema: { type: 'number' } },
+            { name: 'region', in: 'query', schema: { type: 'string', enum: ['dublin_south', 'dublin_north_west', 'commuter', 'cork_galway', 'regional'] } }
+          ],
+          responses: { '200': { description: 'Childcare & 2nd earner household tax and NCS breakdown.' } }
+        }
+      },
+      '/api/v1/datalab/everyday-leaks': {
+        get: {
+          operationId: 'calculateEverydayWealthLeaks',
+          summary: 'Calculate Irish Bank Inertia Tax (33% DIRT vs 0% NTMA), Takeaway Coffee pre-tax cost & Office Lunch packed savings ladder',
+          parameters: [
+            { name: 'focus', in: 'query', schema: { type: 'string', enum: ['bank_inertia', 'coffee', 'lunch', 'all'] } },
+            { name: 'savingsBalance', in: 'query', schema: { type: 'number' } },
+            { name: 'salary', in: 'query', schema: { type: 'number' } }
+          ],
+          responses: { '200': { description: 'Everyday Irish wealth leak benchmarks and compounding projections.' } }
         }
       }
     }
