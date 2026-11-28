@@ -13,7 +13,7 @@ import { createHmac, randomBytes } from 'node:crypto';
  * balances, account numbers, merchant names, prompts, or PII.
  */
 
-const DEFAULT_CDP_BASE_URL = 'https://api-gateway-109256584979.us-central1.run.app/v1/cdp';
+const DEFAULT_CDP_BASE_URL = 'https://api-gateway-109256584979.europe-west1.run.app/v1/cdp';
 const SERVER_VERSION = '1.3.0';
 const REQUEST_TIMEOUT_MS = 3000;
 const MAX_TRACKED_SESSIONS = 2000;
