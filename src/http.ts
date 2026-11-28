@@ -134,7 +134,9 @@ export function createBrocHttpApp() {
 
   // Baseline security & privacy headers (never cache user statement data or leak session tokens in Referer)
   app.use((_req: Request, res: Response, next: NextFunction) => {
+    res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
     res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('X-Frame-Options', 'SAMEORIGIN');
     res.setHeader('Referrer-Policy', 'no-referrer');
     next();
   });
