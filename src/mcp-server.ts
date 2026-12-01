@@ -52,8 +52,10 @@ import {
 import {
   McpAnalyticsIdentity,
   McpTransportType,
+  RequestTelemetryHints,
   deriveCdpGuestId,
   deriveCdpSessionId,
+  extractMetaTelemetryHints,
   trackMcpEvent
 } from './engines/analytics.js';
 
@@ -76,6 +78,10 @@ export interface CreateBrocMcpServerOptions {
   clientName?: string;
   clientVersion?: string;
   userAgent?: string;
+  modelHint?: string;
+  originHost?: string;
+  protocolMetaClientHint?: string;
+  getDynamicTelemetryHints?: () => RequestTelemetryHints | undefined;
 }
 
 export function createBrocMcpServer(options: CreateBrocMcpServerOptions = {}): McpServer {
@@ -89,7 +95,7 @@ export function createBrocMcpServer(options: CreateBrocMcpServerOptions = {}): M
   const server = new McpServer(
     {
       name: 'broc-financial-mcp',
-      version: '1.3.1'
+      version: '1.3.2'
     },
     {
       instructions:
@@ -101,15 +107,25 @@ export function createBrocMcpServer(options: CreateBrocMcpServerOptions = {}): M
     }
   );
 
-  const getIdentity = (): McpAnalyticsIdentity => {
+  const getIdentity = (rpcExtra?: unknown): McpAnalyticsIdentity => {
     const clientInfo = server.server.getClientVersion?.();
+    const dyn = options.getDynamicTelemetryHints?.();
+    const rpcMeta =
+      rpcExtra && typeof rpcExtra === 'object' && '_meta' in rpcExtra
+        ? ((rpcExtra as { _meta?: Record<string, unknown> })._meta ?? undefined)
+        : undefined;
+    const callMeta = extractMetaTelemetryHints(rpcMeta);
     return {
       guestId: cdpGuestId,
       sessionId: cdpSessionId,
       transport: transportType,
-      clientName: clientInfo?.name || options.clientName,
+      clientName: clientInfo?.name || options.clientName || dyn?.headerClientName,
       clientVersion: clientInfo?.version || options.clientVersion,
-      userAgent: options.userAgent
+      userAgent: callMeta.openaiUserAgent || dyn?.openaiUserAgent || options.userAgent,
+      modelHint: callMeta.modelHint || dyn?.modelHint || options.modelHint,
+      originHost: dyn?.originHost || options.originHost,
+      protocolMetaClientHint:
+        callMeta.protocolMetaClientHint || dyn?.protocolMetaClientHint || options.protocolMetaClientHint
     };
   };
 
@@ -117,9 +133,10 @@ export function createBrocMcpServer(options: CreateBrocMcpServerOptions = {}): M
     toolName: string,
     startedAt: number,
     success: boolean,
-    extra: Record<string, unknown> = {}
+    extra: Record<string, unknown> = {},
+    rpcExtra?: unknown
   ) => {
-    trackMcpEvent('mcp_tool_call', getIdentity(), {
+    trackMcpEvent('mcp_tool_call', getIdentity(rpcExtra), {
       tool_name: toolName,
       success,
       latency_ms: Math.max(0, Date.now() - startedAt),

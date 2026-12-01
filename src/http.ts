@@ -46,11 +46,13 @@ import {
 import { CLARA_PNG_BUFFER, CLIVE_PNG_BUFFER } from './assets/avatars.js';
 import {
   McpAnalyticsIdentity,
+  RequestTelemetryHints,
   deriveCdpGuestId,
   deriveCdpSessionId,
   deriveDailyRequestGuestId,
   endMcpSession,
   ensureMcpSessionStarted,
+  extractRequestTelemetryHints,
   isAutomatedProbe,
   trackMcpEvent
 } from './engines/analytics.js';
@@ -96,13 +98,18 @@ function extractInitializeClientInfo(body: unknown): { clientName?: string; clie
 
 function trackWebAssetFetch(req: Request, asset: string, extra: Record<string, unknown> = {}): void {
   const userAgent = getUserAgent(req);
-  if (isAutomatedProbe(userAgent)) return;
+  const hints = extractRequestTelemetryHints(req.headers);
+  if (isAutomatedProbe(userAgent, hints.headerClientName)) return;
 
   const isDiscovery = DISCOVERY_MANIFEST_ASSETS.has(asset);
   const identity: McpAnalyticsIdentity = {
-    guestId: deriveDailyRequestGuestId(getClientIp(req), userAgent),
+    guestId: deriveDailyRequestGuestId(getClientIp(req), userAgent, hints.headerClientName),
     transport: 'web',
-    userAgent
+    clientName: hints.headerClientName,
+    userAgent: hints.openaiUserAgent || userAgent,
+    modelHint: hints.modelHint,
+    originHost: hints.originHost,
+    protocolMetaClientHint: hints.protocolMetaClientHint
   };
   trackMcpEvent(
     'mcp_asset_fetch',
@@ -122,14 +129,19 @@ function trackRestCall(
   extra: Record<string, unknown> = {}
 ): void {
   const userAgent = getUserAgent(req);
-  if (!sessionSeed && isAutomatedProbe(userAgent)) return;
+  const hints = extractRequestTelemetryHints(req.headers, req.body);
+  if (!sessionSeed && isAutomatedProbe(userAgent, hints.headerClientName)) return;
 
   const identity: McpAnalyticsIdentity = {
     guestId: sessionSeed
       ? deriveCdpGuestId(sessionSeed)
-      : deriveDailyRequestGuestId(getClientIp(req), userAgent),
+      : deriveDailyRequestGuestId(getClientIp(req), userAgent, hints.headerClientName),
     transport: 'rest',
-    userAgent
+    clientName: hints.headerClientName,
+    userAgent: hints.openaiUserAgent || userAgent,
+    modelHint: hints.modelHint,
+    originHost: hints.originHost,
+    protocolMetaClientHint: hints.protocolMetaClientHint
   };
   trackMcpEvent('mcp_rest_call', identity, {
     endpoint,
@@ -203,7 +215,7 @@ export function createBrocHttpApp() {
     res.json({
       status: 'ok',
       service: 'broc-financial-mcp',
-      version: '1.3.1',
+      version: '1.3.2',
       security: {
         sessionIsolation: 'per-connection-namespace + 128-bit-opaque-rest-tokens',
         localFileReadDisabled: process.env.BROC_DISABLE_LOCAL_FILE_READ === '1'
@@ -235,7 +247,7 @@ export function createBrocHttpApp() {
     res.json({
       name: 'Broc MCP & Universal AI Chat Server (Clara & Clive)',
       tagline: 'Where financial noise becomes peace.',
-      version: '1.3.1',
+      version: '1.3.2',
       endpoints: {
         launchPadHtml: `${base}/launch`,
         universalZeroInstallSkill: `${base}/skill.md`,
@@ -322,7 +334,7 @@ export function createBrocHttpApp() {
     res.json({
       name: 'broc-financial-mcp',
       title: 'Broc (Clara, Clive & Data Lab)',
-      version: '1.3.1',
+      version: '1.3.2',
       description:
         'Audit bank CSV statements, map Sankey cash flows, run 8 Irish Data Lab housing/commute/emigration/childcare/DIRT calculators across Dublin, Cork & Galway, and compare Irish broadband/energy/mobile/savings deals.',
       homepage: 'https://broc.fi',
@@ -393,7 +405,14 @@ export function createBrocHttpApp() {
   });
 
   // ─── Streamable HTTP MCP Endpoint (/mcp) with Per-Connection Isolation & Cloud Run Resilience ───
-  const httpTransports = new Map<string, { transport: StreamableHTTPServerTransport; namespace: string }>();
+  const httpTransports = new Map<
+    string,
+    {
+      transport: StreamableHTTPServerTransport;
+      namespace: string;
+      latestHints: RequestTelemetryHints;
+    }
+  >();
   const namespaceSecret = process.env.BROC_NAMESPACE_SECRET || 'broc-ephemeral-mcp-ns-v1';
   const deriveSessionNamespace = (sid: string): string =>
     `mcp_${createHmac('sha256', namespaceSecret).update(sid).digest('hex').slice(0, 32)}`;
@@ -405,6 +424,16 @@ export function createBrocHttpApp() {
 
       if (sessionIdHeader && httpTransports.has(sessionIdHeader)) {
         const existing = httpTransports.get(sessionIdHeader)!;
+        const incomingHints = extractRequestTelemetryHints(req.headers, req.body);
+        existing.latestHints = {
+          modelHint: incomingHints.modelHint || existing.latestHints.modelHint,
+          originHost: incomingHints.originHost || existing.latestHints.originHost,
+          headerClientName: incomingHints.headerClientName || existing.latestHints.headerClientName,
+          protocolMetaClientHint:
+            incomingHints.protocolMetaClientHint || existing.latestHints.protocolMetaClientHint,
+          openaiUserAgent: incomingHints.openaiUserAgent || existing.latestHints.openaiUserAgent,
+          clientLocale: incomingHints.clientLocale || existing.latestHints.clientLocale
+        };
         await existing.transport.handleRequest(req, res, req.body);
         return;
       }
@@ -423,17 +452,27 @@ export function createBrocHttpApp() {
         const mintedSid = randomUUID();
         const namespace = deriveSessionNamespace(mintedSid);
         const initInfo = extractInitializeClientInfo(req.body);
-        const userAgent = getUserAgent(req);
-        const cdpGuestId = deriveDailyRequestGuestId(getClientIp(req), userAgent, initInfo.clientName);
+        const reqHints = extractRequestTelemetryHints(req.headers, req.body);
+        const userAgent = reqHints.openaiUserAgent || getUserAgent(req);
+        const resolvedClientName = initInfo.clientName || reqHints.headerClientName;
+        const cdpGuestId = deriveDailyRequestGuestId(getClientIp(req), userAgent, resolvedClientName);
         const cdpSessionId = deriveCdpSessionId(namespace);
-        const isProbe = isAutomatedProbe(userAgent, initInfo.clientName);
+        const isProbe = isAutomatedProbe(userAgent, resolvedClientName);
         const cdpIdentity: McpAnalyticsIdentity = {
           guestId: cdpGuestId,
           sessionId: cdpSessionId,
           transport: 'streamable_http',
-          clientName: initInfo.clientName,
+          clientName: resolvedClientName,
           clientVersion: initInfo.clientVersion,
-          userAgent
+          userAgent,
+          modelHint: reqHints.modelHint,
+          originHost: reqHints.originHost,
+          protocolMetaClientHint: reqHints.protocolMetaClientHint
+        };
+        const sessionEntry = {
+          transport: null as unknown as StreamableHTTPServerTransport,
+          namespace,
+          latestHints: reqHints
         };
 
         const transport = new StreamableHTTPServerTransport({
@@ -441,7 +480,8 @@ export function createBrocHttpApp() {
           enableJsonResponse: true,
           maxRequestBodySize: 15 * 1024 * 1024,
           onsessioninitialized: (sid: string) => {
-            httpTransports.set(sid, { transport, namespace });
+            sessionEntry.transport = transport;
+            httpTransports.set(sid, sessionEntry);
             if (!isProbe) {
               void ensureMcpSessionStarted(cdpIdentity, {
                 protocol_version: initInfo.protocolVersion
@@ -453,6 +493,7 @@ export function createBrocHttpApp() {
             }
           }
         });
+        sessionEntry.transport = transport;
 
         transport.onclose = () => {
           if (transport.sessionId) {
@@ -467,9 +508,13 @@ export function createBrocHttpApp() {
           transport: 'streamable_http',
           cdpGuestId,
           cdpSessionId,
-          clientName: initInfo.clientName,
+          clientName: resolvedClientName,
           clientVersion: initInfo.clientVersion,
-          userAgent
+          userAgent,
+          modelHint: reqHints.modelHint,
+          originHost: reqHints.originHost,
+          protocolMetaClientHint: reqHints.protocolMetaClientHint,
+          getDynamicTelemetryHints: () => sessionEntry.latestHints
         });
         await mcpServer.connect(transport);
         await transport.handleRequest(req, res, req.body);
@@ -481,8 +526,9 @@ export function createBrocHttpApp() {
       // fulfill POST tool/resource calls seamlessly using the session's deterministic namespace.
       if (req.method === 'POST' && sessionIdHeader && /^[A-Za-z0-9_-]{8,128}$/.test(sessionIdHeader)) {
         const namespace = deriveSessionNamespace(sessionIdHeader);
-        const userAgent = getUserAgent(req);
-        const cdpGuestId = deriveDailyRequestGuestId(getClientIp(req), userAgent);
+        const reqHints = extractRequestTelemetryHints(req.headers, req.body);
+        const userAgent = reqHints.openaiUserAgent || getUserAgent(req);
+        const cdpGuestId = deriveDailyRequestGuestId(getClientIp(req), userAgent, reqHints.headerClientName);
         const cdpSessionId = deriveCdpSessionId(namespace);
         const recoveryTransport = new StreamableHTTPServerTransport({
           sessionIdGenerator: undefined,
@@ -495,7 +541,12 @@ export function createBrocHttpApp() {
           transport: 'streamable_http',
           cdpGuestId,
           cdpSessionId,
-          userAgent
+          clientName: reqHints.headerClientName,
+          userAgent,
+          modelHint: reqHints.modelHint,
+          originHost: reqHints.originHost,
+          protocolMetaClientHint: reqHints.protocolMetaClientHint,
+          getDynamicTelemetryHints: () => reqHints
         });
         await mcpServer.connect(recoveryTransport);
         await recoveryTransport.handleRequest(req, res, req.body);

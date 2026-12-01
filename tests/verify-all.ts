@@ -710,6 +710,32 @@ async function runVerification() {
     });
     await tClient.close();
 
+    // Verify Cloud Run recovered session with OpenAI Apps SDK `_meta` + model header attribution
+    await fetch(`${telemetryBase}/mcp`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json, text/event-stream',
+        'Mcp-Session-Id': 'recovered-openai-session-123456',
+        'Mcp-Protocol-Version': '2025-03-26',
+        'x-openai-model': 'gpt-5',
+        Origin: 'https://chatgpt.com'
+      },
+      body: JSON.stringify({
+        jsonrpc: '2.0',
+        id: 88,
+        method: 'tools/call',
+        params: {
+          name: 'analyze_dublin_housing',
+          arguments: { city: 'cork', mode: 'rent', grossAnnualSalary: 52000 },
+          _meta: {
+            'openai/userAgent': 'ChatGPT/1.0',
+            'openai/locale': 'en-IE'
+          }
+        }
+      })
+    });
+
     // Trigger REST, asset, discovery & bot-filtered routes as well
     await fetch(`${telemetryBase}/api/v1/price-compare?q=broadband&spend=65`);
     await fetch(`${telemetryBase}/skill.md`);
@@ -771,6 +797,25 @@ async function runVerification() {
     assert.equal((analyzeToolEvent.body.properties as Record<string, unknown>).success, true);
     assert.equal((analyzeToolEvent.body.context as Record<string, unknown>).client_name, 'claude-desktop-test');
     assert.equal((analyzeToolEvent.body.context as Record<string, unknown>).client_hint, 'claude');
+    assert.equal((analyzeToolEvent.body.context as Record<string, unknown>).model_hint, 'unreported');
+
+    const recoveredHousingEvent = trackEvents.find(
+      e =>
+        e.body.event_name === 'mcp_tool_call' &&
+        (e.body.properties as Record<string, unknown>).tool_name === 'analyze_dublin_housing'
+    );
+    assert.ok(recoveredHousingEvent, 'Expected analyze_dublin_housing mcp_tool_call event from recovered session');
+    assert.equal(
+      (recoveredHousingEvent.body.context as Record<string, unknown>).client_hint,
+      'chatgpt',
+      'OpenAI _meta / Origin must resolve client_hint="chatgpt" even on Cloud Run recovered session'
+    );
+    assert.equal(
+      (recoveredHousingEvent.body.context as Record<string, unknown>).model_hint,
+      'gpt-5',
+      'Model header / _meta must populate model_hint="gpt-5"'
+    );
+    assert.equal((recoveredHousingEvent.body.context as Record<string, unknown>).origin_host, 'chatgpt.com');
 
     // Strict privacy guarantee: zero CSV rows, merchants, or monetary amounts in any CDP payload
     const serialized = JSON.stringify(capturedCdpCalls);

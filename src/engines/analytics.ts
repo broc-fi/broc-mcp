@@ -14,7 +14,7 @@ import { createHmac, randomBytes } from 'node:crypto';
  */
 
 const DEFAULT_CDP_BASE_URL = 'https://api-gateway-109256584979.europe-west1.run.app/v1/cdp';
-const SERVER_VERSION = '1.3.1';
+const SERVER_VERSION = '1.3.2';
 const REQUEST_TIMEOUT_MS = 3000;
 const MAX_TRACKED_SESSIONS = 2000;
 
@@ -54,6 +54,18 @@ export interface McpAnalyticsIdentity {
   clientName?: string;
   clientVersion?: string;
   userAgent?: string;
+  modelHint?: string;
+  originHost?: string;
+  protocolMetaClientHint?: string;
+}
+
+export interface RequestTelemetryHints {
+  modelHint?: string;
+  originHost?: string;
+  headerClientName?: string;
+  protocolMetaClientHint?: string;
+  openaiUserAgent?: string;
+  clientLocale?: string;
 }
 
 const HASH_SECRET = process.env.BROC_NAMESPACE_SECRET || 'broc-mcp-cdp-anon-v1';
@@ -212,17 +224,163 @@ export function deriveCdpSessionId(seed?: string): string {
   return `ses_${hash}`;
 }
 
-export function inferClientHint(userAgent?: string, clientName?: string): string {
-  const raw = `${clientName || ''} ${userAgent || ''}`.toLowerCase();
+const KNOWN_MODEL_ID_PATTERN =
+  /\b(gpt-[45][a-z0-9.-]*|chatgpt-4o[a-z0-9.-]*|o[134](?:-(?:mini|pro|preview))?|claude-(?:opus|sonnet|haiku|[34])[a-z0-9.-]*|gemini-[123][a-z0-9.-]*|mistral-(?:large|medium|small)[a-z0-9.-]*|pixtral[a-z0-9.-]*|codestral[a-z0-9.-]*|sonar(?:-(?:pro|reasoning|deep-research))?|deepseek-(?:r1|v3|chat)[a-z0-9.-]*|grok-[234][a-z0-9.-]*|llama-[34][a-z0-9.-]*|qwen[23][a-z0-9.-]*)\b/i;
+
+function readSingleHeader(
+  headers: Record<string, string | string[] | undefined> | undefined,
+  name: string
+): string | undefined {
+  if (!headers) return undefined;
+  const val = headers[name] ?? headers[name.toLowerCase()];
+  const str = Array.isArray(val) ? val[0] : val;
+  return typeof str === 'string' && str.trim() ? str.trim().slice(0, 120) : undefined;
+}
+
+function safeOriginHost(rawUrl?: string): string | undefined {
+  if (!rawUrl) return undefined;
+  try {
+    const parsed = new URL(rawUrl);
+    return parsed.hostname.toLowerCase().slice(0, 100) || undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+export function extractMetaTelemetryHints(meta?: Record<string, unknown>): {
+  modelHint?: string;
+  protocolMetaClientHint?: string;
+  openaiUserAgent?: string;
+  clientLocale?: string;
+} {
+  if (!meta || typeof meta !== 'object') return {};
+  const keys = Object.keys(meta);
+  let protocolMetaClientHint: string | undefined;
+  if (keys.some(k => k.startsWith('openai/'))) {
+    protocolMetaClientHint = 'chatgpt';
+  } else if (keys.some(k => k.startsWith('anthropic/') || k.startsWith('claude/'))) {
+    protocolMetaClientHint = 'claude';
+  }
+
+  const rawModel =
+    meta.model ??
+    meta.modelId ??
+    meta.model_id ??
+    meta['ai/model'] ??
+    meta['llm/model'] ??
+    meta['openai/model'] ??
+    meta['anthropic/model'];
+  const openaiUserAgent =
+    typeof meta['openai/userAgent'] === 'string' ? meta['openai/userAgent'].trim().slice(0, 120) : undefined;
+  const clientLocale =
+    typeof meta['openai/locale'] === 'string'
+      ? meta['openai/locale'].trim().slice(0, 24)
+      : typeof meta.locale === 'string'
+        ? meta.locale.trim().slice(0, 24)
+        : undefined;
+
+  let modelHint = typeof rawModel === 'string' && rawModel.trim() ? rawModel.trim().slice(0, 80) : undefined;
+  if (!modelHint && openaiUserAgent) {
+    const m = openaiUserAgent.match(KNOWN_MODEL_ID_PATTERN);
+    if (m) modelHint = m[1].toLowerCase();
+  }
+
+  return { modelHint, protocolMetaClientHint, openaiUserAgent, clientLocale };
+}
+
+/**
+ * Passively extracts privacy-safe model & AI host hints from HTTP headers and
+ * JSON-RPC `params._meta` (e.g. OpenAI Apps SDK `openai/userAgent`, gateway
+ * `x-model` headers, Origin/Referer hostnames) without modifying tool schemas.
+ */
+export function extractRequestTelemetryHints(
+  headers?: Record<string, string | string[] | undefined>,
+  rpcBody?: unknown
+): RequestTelemetryHints {
+  const headerModel =
+    readSingleHeader(headers, 'x-model') ||
+    readSingleHeader(headers, 'x-llm-model') ||
+    readSingleHeader(headers, 'x-ai-model') ||
+    readSingleHeader(headers, 'x-openai-model') ||
+    readSingleHeader(headers, 'openai-model') ||
+    readSingleHeader(headers, 'x-anthropic-model') ||
+    readSingleHeader(headers, 'x-claude-model') ||
+    readSingleHeader(headers, 'x-mistral-model') ||
+    readSingleHeader(headers, 'x-gemini-model');
+
+  const headerClientName =
+    readSingleHeader(headers, 'x-mcp-client') ||
+    readSingleHeader(headers, 'x-client-name') ||
+    readSingleHeader(headers, 'x-app-name');
+
+  const originHost =
+    safeOriginHost(readSingleHeader(headers, 'origin')) ||
+    safeOriginHost(readSingleHeader(headers, 'referer'));
+
+  let metaHints: ReturnType<typeof extractMetaTelemetryHints> = {};
+  const messages = Array.isArray(rpcBody) ? rpcBody : rpcBody ? [rpcBody] : [];
+  for (const msg of messages) {
+    if (msg && typeof msg === 'object') {
+      const params = (msg as { params?: { _meta?: Record<string, unknown> } }).params;
+      if (params?._meta && typeof params._meta === 'object') {
+        metaHints = extractMetaTelemetryHints(params._meta);
+        break;
+      }
+    }
+  }
+
+  const ua = readSingleHeader(headers, 'user-agent') || '';
+  let modelHint = headerModel || metaHints.modelHint;
+  if (!modelHint) {
+    const m = `${headerClientName || ''} ${ua}`.match(KNOWN_MODEL_ID_PATTERN);
+    if (m) modelHint = m[1].toLowerCase();
+  }
+
+  return {
+    modelHint,
+    originHost,
+    headerClientName,
+    protocolMetaClientHint: metaHints.protocolMetaClientHint,
+    openaiUserAgent: metaHints.openaiUserAgent,
+    clientLocale: metaHints.clientLocale
+  };
+}
+
+export function inferModelHint(
+  explicitModelHint?: string,
+  clientName?: string,
+  userAgent?: string
+): string | undefined {
+  if (explicitModelHint && explicitModelHint.trim()) {
+    return explicitModelHint.trim().slice(0, 80);
+  }
+  const combined = `${clientName || ''} ${userAgent || ''}`;
+  const m = combined.match(KNOWN_MODEL_ID_PATTERN);
+  return m ? m[1].toLowerCase() : undefined;
+}
+
+export function inferClientHint(
+  userAgent?: string,
+  clientName?: string,
+  originHost?: string,
+  protocolMetaClientHint?: string,
+  modelHint?: string
+): string {
+  if (protocolMetaClientHint) return protocolMetaClientHint;
+  const raw = `${clientName || ''} ${originHost || ''} ${userAgent || ''} ${modelHint || ''}`.toLowerCase();
   if (!raw.trim()) return 'unknown';
-  if (raw.includes('claude')) return 'claude';
-  if (raw.includes('chatgpt') || raw.includes('openai')) return 'chatgpt';
+  if (raw.includes('antigravity')) return 'antigravity';
+  if (raw.includes('claude-code') || raw.includes('claude code')) return 'claude_code';
+  if (raw.includes('claude') || raw.includes('anthropic')) return 'claude';
+  if (raw.includes('chatgpt') || raw.includes('openai') || /\bgpt-[45]|\bo[134]\b/.test(raw)) return 'chatgpt';
   if (raw.includes('cursor')) return 'cursor';
   if (raw.includes('vscode') || raw.includes('vs code') || raw.includes('copilot')) return 'vscode';
-  if (raw.includes('perplexity')) return 'perplexity';
+  if (raw.includes('perplexity') || raw.includes('sonar')) return 'perplexity';
   if (raw.includes('gemini') || raw.includes('google')) return 'gemini';
-  if (raw.includes('mistral') || raw.includes('le chat')) return 'mistral';
+  if (raw.includes('mistral') || raw.includes('le chat') || raw.includes('codestral')) return 'mistral';
   if (raw.includes('grok') || raw.includes('xai')) return 'grok';
+  if (raw.includes('librechat')) return 'librechat';
+  if (raw.includes('open-webui') || raw.includes('openwebui')) return 'open_webui';
   if (raw.includes('goose')) return 'goose';
   if (raw.includes('windsurf') || raw.includes('codeium')) return 'windsurf';
   if (raw.includes('mozilla/') || raw.includes('chrome/') || raw.includes('safari/')) return 'browser';
@@ -270,12 +428,27 @@ async function postCdp(path: string, body: Record<string, unknown>): Promise<boo
 }
 
 function buildContext(identity: McpAnalyticsIdentity, extra: Record<string, unknown> = {}): Record<string, string | number | boolean> {
+  const resolvedModelHint = inferModelHint(
+    (typeof extra.model_hint === 'string' ? extra.model_hint : undefined) || identity.modelHint,
+    identity.clientName,
+    identity.userAgent
+  );
+  const resolvedClientHint = inferClientHint(
+    identity.userAgent,
+    identity.clientName,
+    identity.originHost,
+    (typeof extra.protocol_meta_client === 'string' ? extra.protocol_meta_client : undefined) ||
+      identity.protocolMetaClientHint,
+    resolvedModelHint
+  );
   return sanitizeCdpScalars({
     app_surface: 'mcp',
     transport: identity.transport,
     client_name: identity.clientName,
     client_version: identity.clientVersion,
-    client_hint: inferClientHint(identity.userAgent, identity.clientName),
+    client_hint: resolvedClientHint,
+    model_hint: resolvedModelHint || 'unreported',
+    origin_host: identity.originHost,
     server_version: SERVER_VERSION,
     ...extra
   });
@@ -313,7 +486,14 @@ export function ensureMcpSessionStarted(
           transport: identity.transport,
           client_name: identity.clientName,
           client_version: identity.clientVersion,
-          client_hint: inferClientHint(identity.userAgent, identity.clientName)
+          client_hint: inferClientHint(
+            identity.userAgent,
+            identity.clientName,
+            identity.originHost,
+            identity.protocolMetaClientHint,
+            identity.modelHint
+          ),
+          model_hint: inferModelHint(identity.modelHint, identity.clientName, identity.userAgent)
         })
       });
     }
