@@ -1080,6 +1080,7 @@ export function createBrocHttpApp() {
       city: (req.query.city as 'dublin' | 'cork' | 'galway') || undefined,
       officeDaysPerWeek: parseFiniteQueryNumber(req.query.officeDays, 0, 7),
       commuteMode: (req.query.commuteMode as 'petrol' | 'ev' | 'public_taxsaver') || undefined,
+      youngAdultLeap: req.query.youngAdultLeap === 'true' || req.query.youngAdultLeap === '1',
       focusTown: req.query.town as string | undefined
     });
     trackRestCall(req, 'datalab_commuter', startedAt, 200, true, undefined, {

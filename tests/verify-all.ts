@@ -246,13 +246,22 @@ async function runVerification() {
 
   const dlCommuteRes = await client.callTool({
     name: 'compare_dublin_commuter_towns',
-    arguments: { officeDaysPerWeek: 3, commuteMode: 'public_taxsaver', focusTown: 'Maynooth' }
+    arguments: { officeDaysPerWeek: 2, commuteMode: 'public_taxsaver', focusTown: 'Maynooth' }
   });
   assert.ok(!dlCommuteRes.isError);
   assert.ok((dlCommuteRes.content as Array<{ text: string }>)[0].text.includes('Maynooth'));
   const maynoothFocus = (dlCommuteRes.structuredContent as { focus: { monthlyCommuteCash: number; transitFareLabel: string } }).focus;
-  assert.equal(maynoothFocus.monthlyCommuteCash, 46, '3d/wk Maynooth should use €2.00 TFI 90-Min Leap PAYG (€46/mo vs €78/mo TaxSaver)');
-  assert.ok(maynoothFocus.transitFareLabel.includes('TFI 90-Min'), 'Maynooth fare label should report TFI 90-Min');
+  assert.equal(maynoothFocus.monthlyCommuteCash, 31, '2d/wk Maynooth should use €2.00 TFI 90-Min Leap PAYG (€31/mo vs €38/mo TaxSaver)');
+  assert.ok(maynoothFocus.transitFareLabel.includes('TFI 90-Min'), 'Maynooth 2d/wk fare label should report TFI 90-Min');
+
+  const dlCommuteYa = await client.callTool({
+    name: 'compare_dublin_commuter_towns',
+    arguments: { officeDaysPerWeek: 5, commuteMode: 'public_taxsaver', taxSaverMarginalRate: 0.285, youngAdultLeap: true, focusTown: 'Naas' }
+  });
+  assert.ok(!dlCommuteYa.isError);
+  const naasYaFocus = (dlCommuteYa.structuredContent as { focus: { monthlyCommuteCash: number; transitFareLabel: string } }).focus;
+  assert.equal(naasYaFocus.monthlyCommuteCash, 59, '5d/wk Naas Young Adult (28.5% band) should pick TFI 7-Day Zone 2 (€15.50/wk = €59/mo)');
+  assert.ok(naasYaFocus.transitFareLabel.includes('TFI 7-Day') && naasYaFocus.transitFareLabel.includes('19–25'));
 
   const dlCommuteDrogheda = await client.callTool({
     name: 'compare_dublin_commuter_towns',
@@ -260,7 +269,7 @@ async function runVerification() {
   });
   assert.ok(!dlCommuteDrogheda.isError);
   const droghedaFocus = (dlCommuteDrogheda.structuredContent as { focus: { monthlyCommuteCash: number; transitFareLabel: string } }).focus;
-  assert.equal(droghedaFocus.monthlyCommuteCash, 106, '5d/wk Drogheda should pick 52% TaxSaver (€106/mo) over €12/day Zone 3 PAYG');
+  assert.equal(droghedaFocus.monthlyCommuteCash, 70, '5d/wk Drogheda should pick 52% TaxSaver on official €1,750 Zone 3 Annual (€70/mo)');
   assert.ok(droghedaFocus.transitFareLabel.includes('TaxSaver'), '5d/wk Drogheda should label TaxSaver Pass');
 
   const dlCorkCommute = await client.callTool({

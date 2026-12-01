@@ -637,51 +637,52 @@ export interface CommuterTown {
   returnTollEur: number;
   annualRailBusPassGross: number;
   leapSingleEur: number;
+  weeklyCapEur: number;
   leapFareZone: string;
   corridor: string;
 }
 
 export const COMMUTER_TOWNS: CommuterTown[] = [
-  { id: 'dublin_inner', name: 'Dublin Suburbs (D6W/D9/D14)', county: 'Dublin', medianHousePrice: 575000, oneWayKm: 7, oneWayDriveMins: 28, oneWayRailBusMins: 25, returnTollEur: 0, annualRailBusPassGross: 1120, leapSingleEur: 2.0, leapFareZone: 'Zone 1 · TFI 90-Min', corridor: 'Dublin' },
-  { id: 'dublin_outer', name: 'Outer Dublin (D15/D24/Swords)', county: 'Dublin', medianHousePrice: 445000, oneWayKm: 16, oneWayDriveMins: 42, oneWayRailBusMins: 38, returnTollEur: 4.8, annualRailBusPassGross: 1320, leapSingleEur: 2.0, leapFareZone: 'Zone 1 · TFI 90-Min', corridor: 'Dublin' },
-  { id: 'drogheda', name: 'Drogheda', county: 'Louth', medianHousePrice: 355000, oneWayKm: 50, oneWayDriveMins: 62, oneWayRailBusMins: 52, returnTollEur: 4.6, annualRailBusPassGross: 2640, leapSingleEur: 6.0, leapFareZone: 'Zone 3 Rail', corridor: 'North (M1)' },
-  { id: 'dundalk', name: 'Dundalk', county: 'Louth', medianHousePrice: 315000, oneWayKm: 82, oneWayDriveMins: 78, oneWayRailBusMins: 66, returnTollEur: 4.6, annualRailBusPassGross: 3480, leapSingleEur: 11.5, leapFareZone: 'InterCity Rail', corridor: 'North (M1)' },
-  { id: 'ashbourne', name: 'Ashbourne', county: 'Meath', medianHousePrice: 415000, oneWayKm: 25, oneWayDriveMins: 46, oneWayRailBusMins: 48, returnTollEur: 4.8, annualRailBusPassGross: 2100, leapSingleEur: 3.7, leapFareZone: 'Zone 2 Bus', corridor: 'North-West (M3)' },
-  { id: 'navan', name: 'Navan', county: 'Meath', medianHousePrice: 355000, oneWayKm: 51, oneWayDriveMins: 64, oneWayRailBusMins: 65, returnTollEur: 6.8, annualRailBusPassGross: 2580, leapSingleEur: 6.3, leapFareZone: 'Zone 4 Bus', corridor: 'North-West (M3)' },
-  { id: 'trim', name: 'Trim', county: 'Meath', medianHousePrice: 370000, oneWayKm: 47, oneWayDriveMins: 60, oneWayRailBusMins: 68, returnTollEur: 6.8, annualRailBusPassGross: 2480, leapSingleEur: 6.3, leapFareZone: 'Zone 4 Bus', corridor: 'North-West (M3)' },
-  { id: 'maynooth', name: 'Maynooth', county: 'Kildare', medianHousePrice: 455000, oneWayKm: 26, oneWayDriveMins: 48, oneWayRailBusMins: 44, returnTollEur: 0, annualRailBusPassGross: 1960, leapSingleEur: 2.0, leapFareZone: 'Zone 1 · TFI 90-Min', corridor: 'West (M4/M7)' },
-  { id: 'celbridge', name: 'Celbridge / Leixlip', county: 'Kildare', medianHousePrice: 440000, oneWayKm: 22, oneWayDriveMins: 44, oneWayRailBusMins: 40, returnTollEur: 0, annualRailBusPassGross: 1860, leapSingleEur: 2.0, leapFareZone: 'Zone 1 · TFI 90-Min', corridor: 'West (M4/M7)' },
-  { id: 'naas', name: 'Naas / Sallins', county: 'Kildare', medianHousePrice: 425000, oneWayKm: 36, oneWayDriveMins: 54, oneWayRailBusMins: 38, returnTollEur: 4.8, annualRailBusPassGross: 2320, leapSingleEur: 3.9, leapFareZone: 'Zone 2 Rail', corridor: 'West (M4/M7)' },
-  { id: 'newbridge', name: 'Newbridge', county: 'Kildare', medianHousePrice: 375000, oneWayKm: 46, oneWayDriveMins: 62, oneWayRailBusMins: 44, returnTollEur: 4.8, annualRailBusPassGross: 2680, leapSingleEur: 6.0, leapFareZone: 'Zone 3 Rail', corridor: 'West (M4/M7)' },
-  { id: 'portlaoise', name: 'Portlaoise', county: 'Laois', medianHousePrice: 305000, oneWayKm: 86, oneWayDriveMins: 78, oneWayRailBusMins: 58, returnTollEur: 4.4, annualRailBusPassGross: 3420, leapSingleEur: 11.5, leapFareZone: 'InterCity Rail', corridor: 'West (M4/M7)' },
-  { id: 'carlow', name: 'Carlow Town', county: 'Carlow', medianHousePrice: 295000, oneWayKm: 84, oneWayDriveMins: 76, oneWayRailBusMins: 68, returnTollEur: 0, annualRailBusPassGross: 3360, leapSingleEur: 11.5, leapFareZone: 'InterCity Rail', corridor: 'West (M4/M7)' },
-  { id: 'greystones', name: 'Bray / Greystones', county: 'Wicklow', medianHousePrice: 515000, oneWayKm: 26, oneWayDriveMins: 50, oneWayRailBusMins: 50, returnTollEur: 0, annualRailBusPassGross: 1960, leapSingleEur: 3.9, leapFareZone: 'Zone 2 (Bray €2 TFI 90)', corridor: 'South (M11)' },
-  { id: 'wicklow', name: 'Wicklow Town', county: 'Wicklow', medianHousePrice: 395000, oneWayKm: 52, oneWayDriveMins: 62, oneWayRailBusMins: 68, returnTollEur: 0, annualRailBusPassGross: 2620, leapSingleEur: 6.0, leapFareZone: 'Zone 3 Rail', corridor: 'South (M11)' },
-  { id: 'gorey', name: 'Gorey', county: 'Wexford', medianHousePrice: 330000, oneWayKm: 88, oneWayDriveMins: 76, oneWayRailBusMins: 85, returnTollEur: 0, annualRailBusPassGross: 3480, leapSingleEur: 12.0, leapFareZone: 'InterCity Rail', corridor: 'South (M11)' }
+  { id: 'dublin_inner', name: 'Dublin Suburbs (D6W/D9/D14)', county: 'Dublin', medianHousePrice: 575000, oneWayKm: 7, oneWayDriveMins: 28, oneWayRailBusMins: 25, returnTollEur: 0, annualRailBusPassGross: 960, leapSingleEur: 2.0, weeklyCapEur: 24, leapFareZone: 'Zone 1 · TFI 90-Min', corridor: 'Dublin' },
+  { id: 'dublin_outer', name: 'Outer Dublin (D15/D24/Swords)', county: 'Dublin', medianHousePrice: 445000, oneWayKm: 16, oneWayDriveMins: 42, oneWayRailBusMins: 38, returnTollEur: 4.8, annualRailBusPassGross: 960, leapSingleEur: 2.0, weeklyCapEur: 24, leapFareZone: 'Zone 1 · TFI 90-Min', corridor: 'Dublin' },
+  { id: 'drogheda', name: 'Drogheda', county: 'Louth', medianHousePrice: 355000, oneWayKm: 50, oneWayDriveMins: 62, oneWayRailBusMins: 52, returnTollEur: 4.6, annualRailBusPassGross: 1750, leapSingleEur: 6.0, weeklyCapEur: 50, leapFareZone: 'Zone 3 Rail', corridor: 'North (M1)' },
+  { id: 'dundalk', name: 'Dundalk', county: 'Louth', medianHousePrice: 315000, oneWayKm: 82, oneWayDriveMins: 78, oneWayRailBusMins: 66, returnTollEur: 4.6, annualRailBusPassGross: 3480, leapSingleEur: 11.5, weeklyCapEur: 0, leapFareZone: 'InterCity Rail', corridor: 'North (M1)' },
+  { id: 'ashbourne', name: 'Ashbourne', county: 'Meath', medianHousePrice: 415000, oneWayKm: 25, oneWayDriveMins: 46, oneWayRailBusMins: 48, returnTollEur: 4.8, annualRailBusPassGross: 1295, leapSingleEur: 3.7, weeklyCapEur: 31, leapFareZone: 'Zone 2 Bus', corridor: 'North-West (M3)' },
+  { id: 'navan', name: 'Navan', county: 'Meath', medianHousePrice: 355000, oneWayKm: 51, oneWayDriveMins: 64, oneWayRailBusMins: 65, returnTollEur: 6.8, annualRailBusPassGross: 2068.5, leapSingleEur: 6.3, weeklyCapEur: 59, leapFareZone: 'Zone 4 Bus', corridor: 'North-West (M3)' },
+  { id: 'trim', name: 'Trim', county: 'Meath', medianHousePrice: 370000, oneWayKm: 47, oneWayDriveMins: 60, oneWayRailBusMins: 68, returnTollEur: 6.8, annualRailBusPassGross: 2068.5, leapSingleEur: 6.3, weeklyCapEur: 59, leapFareZone: 'Zone 4 Bus', corridor: 'North-West (M3)' },
+  { id: 'maynooth', name: 'Maynooth', county: 'Kildare', medianHousePrice: 455000, oneWayKm: 26, oneWayDriveMins: 48, oneWayRailBusMins: 44, returnTollEur: 0, annualRailBusPassGross: 960, leapSingleEur: 2.0, weeklyCapEur: 24, leapFareZone: 'Zone 1 · TFI 90-Min', corridor: 'West (M4/M7)' },
+  { id: 'celbridge', name: 'Celbridge / Leixlip', county: 'Kildare', medianHousePrice: 440000, oneWayKm: 22, oneWayDriveMins: 44, oneWayRailBusMins: 40, returnTollEur: 0, annualRailBusPassGross: 960, leapSingleEur: 2.0, weeklyCapEur: 24, leapFareZone: 'Zone 1 · TFI 90-Min', corridor: 'West (M4/M7)' },
+  { id: 'naas', name: 'Naas / Sallins', county: 'Kildare', medianHousePrice: 425000, oneWayKm: 36, oneWayDriveMins: 54, oneWayRailBusMins: 38, returnTollEur: 4.8, annualRailBusPassGross: 1295, leapSingleEur: 3.9, weeklyCapEur: 31, leapFareZone: 'Zone 2 Rail', corridor: 'West (M4/M7)' },
+  { id: 'newbridge', name: 'Newbridge', county: 'Kildare', medianHousePrice: 375000, oneWayKm: 46, oneWayDriveMins: 62, oneWayRailBusMins: 44, returnTollEur: 4.8, annualRailBusPassGross: 1750, leapSingleEur: 6.0, weeklyCapEur: 50, leapFareZone: 'Zone 3 Rail', corridor: 'West (M4/M7)' },
+  { id: 'portlaoise', name: 'Portlaoise', county: 'Laois', medianHousePrice: 305000, oneWayKm: 86, oneWayDriveMins: 78, oneWayRailBusMins: 58, returnTollEur: 4.4, annualRailBusPassGross: 3420, leapSingleEur: 11.5, weeklyCapEur: 0, leapFareZone: 'InterCity Rail', corridor: 'West (M4/M7)' },
+  { id: 'carlow', name: 'Carlow Town', county: 'Carlow', medianHousePrice: 295000, oneWayKm: 84, oneWayDriveMins: 76, oneWayRailBusMins: 68, returnTollEur: 0, annualRailBusPassGross: 3360, leapSingleEur: 11.5, weeklyCapEur: 0, leapFareZone: 'InterCity Rail', corridor: 'West (M4/M7)' },
+  { id: 'greystones', name: 'Bray / Greystones', county: 'Wicklow', medianHousePrice: 515000, oneWayKm: 26, oneWayDriveMins: 50, oneWayRailBusMins: 50, returnTollEur: 0, annualRailBusPassGross: 1295, leapSingleEur: 3.9, weeklyCapEur: 31, leapFareZone: 'Zone 2 (Bray €2 TFI 90)', corridor: 'South (M11)' },
+  { id: 'wicklow', name: 'Wicklow Town', county: 'Wicklow', medianHousePrice: 395000, oneWayKm: 52, oneWayDriveMins: 62, oneWayRailBusMins: 68, returnTollEur: 0, annualRailBusPassGross: 1750, leapSingleEur: 6.0, weeklyCapEur: 50, leapFareZone: 'Zone 3 Rail', corridor: 'South (M11)' },
+  { id: 'gorey', name: 'Gorey', county: 'Wexford', medianHousePrice: 330000, oneWayKm: 88, oneWayDriveMins: 76, oneWayRailBusMins: 85, returnTollEur: 0, annualRailBusPassGross: 3480, leapSingleEur: 12.0, weeklyCapEur: 0, leapFareZone: 'InterCity Rail', corridor: 'South (M11)' }
 ];
 
 export const CORK_COMMUTER_TOWNS: CommuterTown[] = [
-  { id: 'city_inner', name: 'Cork Inner Suburbs', county: 'Cork', medianHousePrice: 395000, oneWayKm: 7, oneWayDriveMins: 24, oneWayRailBusMins: 22, returnTollEur: 0, annualRailBusPassGross: 900, leapSingleEur: 1.7, leapFareZone: 'Cork TFI 90-Min', corridor: 'Cork City' },
-  { id: 'ballincollig', name: 'Ballincollig', county: 'Co. Cork', medianHousePrice: Math.round(395000 * 1.04), oneWayKm: 11, oneWayDriveMins: 22, oneWayRailBusMins: 25, returnTollEur: 0, annualRailBusPassGross: 1250, leapSingleEur: 1.7, leapFareZone: 'Cork TFI 90-Min', corridor: 'N22 / Future Luas Cork West' },
-  { id: 'carrigaline', name: 'Carrigaline', county: 'Co. Cork', medianHousePrice: Math.round(395000 * 0.95), oneWayKm: 14, oneWayDriveMins: 26, oneWayRailBusMins: 32, returnTollEur: 0, annualRailBusPassGross: 1280, leapSingleEur: 2.4, leapFareZone: 'Cork Commuter Bus', corridor: 'N28 / Ringaskiddy Pharma Belt' },
-  { id: 'cobh', name: 'Cobh', county: 'Co. Cork', medianHousePrice: Math.round(395000 * 0.82), oneWayKm: 22, oneWayDriveMins: 30, oneWayRailBusMins: 24, returnTollEur: 0, annualRailBusPassGross: 1320, leapSingleEur: 2.6, leapFareZone: 'Cork Commuter Rail', corridor: 'Cork Commuter Rail (Harbour)' },
-  { id: 'midleton', name: 'Midleton', county: 'East Cork', medianHousePrice: Math.round(395000 * 0.86), oneWayKm: 23, oneWayDriveMins: 28, oneWayRailBusMins: 23, returnTollEur: 0, annualRailBusPassGross: 1320, leapSingleEur: 2.6, leapFareZone: 'Cork Commuter Rail', corridor: 'N25 / Midleton Rail Line' },
-  { id: 'kinsale', name: 'Kinsale', county: 'South Cork', medianHousePrice: Math.round(395000 * 1.38), oneWayKm: 28, oneWayDriveMins: 34, oneWayRailBusMins: 45, returnTollEur: 0, annualRailBusPassGross: 1450, leapSingleEur: 3.7, leapFareZone: 'Regional TFI Bus', corridor: 'R600 Coastal Corridor' },
-  { id: 'mallow', name: 'Mallow', county: 'North Cork', medianHousePrice: Math.round(395000 * 0.71), oneWayKm: 35, oneWayDriveMins: 36, oneWayRailBusMins: 24, returnTollEur: 0, annualRailBusPassGross: 1520, leapSingleEur: 4.5, leapFareZone: 'Cork–Mallow Rail', corridor: 'N20 / Cork–Dublin Mainline Rail' },
-  { id: 'fermoy', name: 'Fermoy', county: 'North-East Cork', medianHousePrice: Math.round(395000 * 0.69), oneWayKm: 38, oneWayDriveMins: 34, oneWayRailBusMins: 50, returnTollEur: 4.6, annualRailBusPassGross: 1580, leapSingleEur: 4.5, leapFareZone: 'Regional TFI Bus', corridor: 'M8 Motorway' },
-  { id: 'bandon', name: 'Bandon', county: 'West Cork Gateway', medianHousePrice: Math.round(395000 * 0.76), oneWayKm: 31, oneWayDriveMins: 35, oneWayRailBusMins: 45, returnTollEur: 0, annualRailBusPassGross: 1480, leapSingleEur: 4.1, leapFareZone: 'Regional TFI Bus', corridor: 'N71 Corridor' }
+  { id: 'city_inner', name: 'Cork Inner Suburbs', county: 'Cork', medianHousePrice: 395000, oneWayKm: 7, oneWayDriveMins: 24, oneWayRailBusMins: 22, returnTollEur: 0, annualRailBusPassGross: 900, leapSingleEur: 1.7, weeklyCapEur: 20.4, leapFareZone: 'Cork TFI 90-Min', corridor: 'Cork City' },
+  { id: 'ballincollig', name: 'Ballincollig', county: 'Co. Cork', medianHousePrice: Math.round(395000 * 1.04), oneWayKm: 11, oneWayDriveMins: 22, oneWayRailBusMins: 25, returnTollEur: 0, annualRailBusPassGross: 1250, leapSingleEur: 1.7, weeklyCapEur: 20.4, leapFareZone: 'Cork TFI 90-Min', corridor: 'N22 / Future Luas Cork West' },
+  { id: 'carrigaline', name: 'Carrigaline', county: 'Co. Cork', medianHousePrice: Math.round(395000 * 0.95), oneWayKm: 14, oneWayDriveMins: 26, oneWayRailBusMins: 32, returnTollEur: 0, annualRailBusPassGross: 1280, leapSingleEur: 2.4, weeklyCapEur: 0, leapFareZone: 'Cork Commuter Bus', corridor: 'N28 / Ringaskiddy Pharma Belt' },
+  { id: 'cobh', name: 'Cobh', county: 'Co. Cork', medianHousePrice: Math.round(395000 * 0.82), oneWayKm: 22, oneWayDriveMins: 30, oneWayRailBusMins: 24, returnTollEur: 0, annualRailBusPassGross: 1320, leapSingleEur: 2.6, weeklyCapEur: 0, leapFareZone: 'Cork Commuter Rail', corridor: 'Cork Commuter Rail (Harbour)' },
+  { id: 'midleton', name: 'Midleton', county: 'East Cork', medianHousePrice: Math.round(395000 * 0.86), oneWayKm: 23, oneWayDriveMins: 28, oneWayRailBusMins: 23, returnTollEur: 0, annualRailBusPassGross: 1320, leapSingleEur: 2.6, weeklyCapEur: 0, leapFareZone: 'Cork Commuter Rail', corridor: 'N25 / Midleton Rail Line' },
+  { id: 'kinsale', name: 'Kinsale', county: 'South Cork', medianHousePrice: Math.round(395000 * 1.38), oneWayKm: 28, oneWayDriveMins: 34, oneWayRailBusMins: 45, returnTollEur: 0, annualRailBusPassGross: 1450, leapSingleEur: 3.7, weeklyCapEur: 0, leapFareZone: 'Regional TFI Bus', corridor: 'R600 Coastal Corridor' },
+  { id: 'mallow', name: 'Mallow', county: 'North Cork', medianHousePrice: Math.round(395000 * 0.71), oneWayKm: 35, oneWayDriveMins: 36, oneWayRailBusMins: 24, returnTollEur: 0, annualRailBusPassGross: 1520, leapSingleEur: 4.5, weeklyCapEur: 0, leapFareZone: 'Cork–Mallow Rail', corridor: 'N20 / Cork–Dublin Mainline Rail' },
+  { id: 'fermoy', name: 'Fermoy', county: 'North-East Cork', medianHousePrice: Math.round(395000 * 0.69), oneWayKm: 38, oneWayDriveMins: 34, oneWayRailBusMins: 50, returnTollEur: 4.6, annualRailBusPassGross: 1580, leapSingleEur: 4.5, weeklyCapEur: 0, leapFareZone: 'Regional TFI Bus', corridor: 'M8 Motorway' },
+  { id: 'bandon', name: 'Bandon', county: 'West Cork Gateway', medianHousePrice: Math.round(395000 * 0.76), oneWayKm: 31, oneWayDriveMins: 35, oneWayRailBusMins: 45, returnTollEur: 0, annualRailBusPassGross: 1480, leapSingleEur: 4.1, weeklyCapEur: 0, leapFareZone: 'Regional TFI Bus', corridor: 'N71 Corridor' }
 ];
 
 export const GALWAY_COMMUTER_TOWNS: CommuterTown[] = [
-  { id: 'city_inner', name: 'Galway Inner Suburbs', county: 'Galway', medianHousePrice: 390000, oneWayKm: 7, oneWayDriveMins: 24, oneWayRailBusMins: 22, returnTollEur: 0, annualRailBusPassGross: 900, leapSingleEur: 1.55, leapFareZone: 'Galway City Leap', corridor: 'Galway City' },
-  { id: 'oranmore', name: 'Oranmore', county: 'Co. Galway', medianHousePrice: Math.round(390000 * 1.06), oneWayKm: 11, oneWayDriveMins: 20, oneWayRailBusMins: 12, returnTollEur: 0, annualRailBusPassGross: 1180, leapSingleEur: 2.1, leapFareZone: 'Galway Commuter Rail', corridor: 'M6 / Oranmore Rail Station' },
-  { id: 'barna', name: 'Barna (Bearna)', county: 'Connemara Gateway', medianHousePrice: Math.round(390000 * 1.28), oneWayKm: 9, oneWayDriveMins: 22, oneWayRailBusMins: 28, returnTollEur: 0, annualRailBusPassGross: 1150, leapSingleEur: 1.55, leapFareZone: 'Galway City Leap', corridor: 'R336 Coastal Road' },
-  { id: 'clarinbridge', name: 'Clarinbridge & Kilcolgan', county: 'South Galway', medianHousePrice: Math.round(390000 * 1.08), oneWayKm: 16, oneWayDriveMins: 24, oneWayRailBusMins: 35, returnTollEur: 0, annualRailBusPassGross: 1250, leapSingleEur: 2.7, leapFareZone: 'Regional TFI Bus', corridor: 'M18 Corridor' },
-  { id: 'athenry', name: 'Athenry', county: 'East Galway', medianHousePrice: Math.round(390000 * 0.82), oneWayKm: 23, oneWayDriveMins: 26, oneWayRailBusMins: 18, returnTollEur: 0, annualRailBusPassGross: 1340, leapSingleEur: 3.4, leapFareZone: 'Galway Commuter Rail', corridor: 'M6 / Rail Junction Hub' },
-  { id: 'moycullen', name: 'Moycullen', county: 'West Galway', medianHousePrice: Math.round(390000 * 0.98), oneWayKm: 13, oneWayDriveMins: 24, oneWayRailBusMins: 30, returnTollEur: 0, annualRailBusPassGross: 1200, leapSingleEur: 2.4, leapFareZone: 'Regional TFI Bus', corridor: 'N59 Connemara Road' },
-  { id: 'claregalway', name: 'Claregalway', county: 'North-East Galway', medianHousePrice: Math.round(390000 * 0.96), oneWayKm: 12, oneWayDriveMins: 22, oneWayRailBusMins: 28, returnTollEur: 0, annualRailBusPassGross: 1200, leapSingleEur: 2.4, leapFareZone: 'Regional TFI Bus', corridor: 'N83 / Parkmore Access' },
-  { id: 'tuam', name: 'Tuam', county: 'North Galway', medianHousePrice: Math.round(390000 * 0.68), oneWayKm: 34, oneWayDriveMins: 32, oneWayRailBusMins: 42, returnTollEur: 0, annualRailBusPassGross: 1480, leapSingleEur: 4.5, leapFareZone: 'Regional TFI Bus', corridor: 'M17 Motorway' },
-  { id: 'loughrea', name: 'Loughrea', county: 'East Galway', medianHousePrice: Math.round(390000 * 0.71), oneWayKm: 38, oneWayDriveMins: 35, oneWayRailBusMins: 45, returnTollEur: 3.8, annualRailBusPassGross: 1550, leapSingleEur: 4.8, leapFareZone: 'Regional TFI Bus', corridor: 'M6 / N65 Lakeside' }
+  { id: 'city_inner', name: 'Galway Inner Suburbs', county: 'Galway', medianHousePrice: 390000, oneWayKm: 7, oneWayDriveMins: 24, oneWayRailBusMins: 22, returnTollEur: 0, annualRailBusPassGross: 900, leapSingleEur: 1.55, weeklyCapEur: 0, leapFareZone: 'Galway City Leap', corridor: 'Galway City' },
+  { id: 'oranmore', name: 'Oranmore', county: 'Co. Galway', medianHousePrice: Math.round(390000 * 1.06), oneWayKm: 11, oneWayDriveMins: 20, oneWayRailBusMins: 12, returnTollEur: 0, annualRailBusPassGross: 1180, leapSingleEur: 2.1, weeklyCapEur: 0, leapFareZone: 'Galway Commuter Rail', corridor: 'M6 / Oranmore Rail Station' },
+  { id: 'barna', name: 'Barna (Bearna)', county: 'Connemara Gateway', medianHousePrice: Math.round(390000 * 1.28), oneWayKm: 9, oneWayDriveMins: 22, oneWayRailBusMins: 28, returnTollEur: 0, annualRailBusPassGross: 1150, leapSingleEur: 1.55, weeklyCapEur: 0, leapFareZone: 'Galway City Leap', corridor: 'R336 Coastal Road' },
+  { id: 'clarinbridge', name: 'Clarinbridge & Kilcolgan', county: 'South Galway', medianHousePrice: Math.round(390000 * 1.08), oneWayKm: 16, oneWayDriveMins: 24, oneWayRailBusMins: 35, returnTollEur: 0, annualRailBusPassGross: 1250, leapSingleEur: 2.7, weeklyCapEur: 0, leapFareZone: 'Regional TFI Bus', corridor: 'M18 Corridor' },
+  { id: 'athenry', name: 'Athenry', county: 'East Galway', medianHousePrice: Math.round(390000 * 0.82), oneWayKm: 23, oneWayDriveMins: 26, oneWayRailBusMins: 18, returnTollEur: 0, annualRailBusPassGross: 1340, leapSingleEur: 3.4, weeklyCapEur: 0, leapFareZone: 'Galway Commuter Rail', corridor: 'M6 / Rail Junction Hub' },
+  { id: 'moycullen', name: 'Moycullen', county: 'West Galway', medianHousePrice: Math.round(390000 * 0.98), oneWayKm: 13, oneWayDriveMins: 24, oneWayRailBusMins: 30, returnTollEur: 0, annualRailBusPassGross: 1200, leapSingleEur: 2.4, weeklyCapEur: 0, leapFareZone: 'Regional TFI Bus', corridor: 'N59 Connemara Road' },
+  { id: 'claregalway', name: 'Claregalway', county: 'North-East Galway', medianHousePrice: Math.round(390000 * 0.96), oneWayKm: 12, oneWayDriveMins: 22, oneWayRailBusMins: 28, returnTollEur: 0, annualRailBusPassGross: 1200, leapSingleEur: 2.4, weeklyCapEur: 0, leapFareZone: 'Regional TFI Bus', corridor: 'N83 / Parkmore Access' },
+  { id: 'tuam', name: 'Tuam', county: 'North Galway', medianHousePrice: Math.round(390000 * 0.68), oneWayKm: 34, oneWayDriveMins: 32, oneWayRailBusMins: 42, returnTollEur: 0, annualRailBusPassGross: 1480, leapSingleEur: 4.5, weeklyCapEur: 0, leapFareZone: 'Regional TFI Bus', corridor: 'M17 Motorway' },
+  { id: 'loughrea', name: 'Loughrea', county: 'East Galway', medianHousePrice: Math.round(390000 * 0.71), oneWayKm: 38, oneWayDriveMins: 35, oneWayRailBusMins: 45, returnTollEur: 3.8, annualRailBusPassGross: 1550, leapSingleEur: 4.8, weeklyCapEur: 0, leapFareZone: 'Regional TFI Bus', corridor: 'M6 / N65 Lakeside' }
 ];
 
 function inferCityFromTownQuery(explicitCity?: DataLabCityId, focusTown?: string): DataLabCityId {
@@ -703,6 +704,7 @@ export function compareDublinCommuterTowns(input: {
   interestRatePct?: number;
   hourlyTimeValueEur?: number;
   taxSaverMarginalRate?: number;
+  youngAdultLeap?: boolean;
   focusTown?: string;
 } = {}) {
   const city = inferCityFromTownQuery(input.city, input.focusTown);
@@ -717,6 +719,7 @@ export function compareDublinCommuterTowns(input: {
   const defaultHourly = city === 'dublin' ? 20 : 18;
   const hourlyTimeValueEur = Math.max(0, input.hourlyTimeValueEur ?? defaultHourly);
   const taxSaverRate = input.taxSaverMarginalRate ?? 0.52;
+  const youngAdultLeap = Boolean(input.youngAdultLeap);
   const annualOfficeDays = officeDays * 46;
 
   const raw = townsList.map(t => {
@@ -726,11 +729,20 @@ export function compareDublinCommuterTowns(input: {
     let transitFareLabel = '';
     if (commuteMode === 'public_taxsaver') {
       oneWayMins = t.oneWayRailBusMins;
-      const paygLeapAnnual = annualOfficeDays * (t.leapSingleEur * 2);
+      const mult = youngAdultLeap ? 0.5 : 1;
+      const effSingle = t.leapSingleEur * mult;
+      const paygLeapAnnual = annualOfficeDays * (effSingle * 2);
+      const effWeekly = t.weeklyCapEur > 0 ? t.weeklyCapEur * mult : 0;
+      const weeklyAnnual = effWeekly > 0 ? 46 * effWeekly : Infinity;
       const afterTaxPass = t.annualRailBusPassGross * (1 - taxSaverRate);
-      if (paygLeapAnnual <= afterTaxPass) {
+      const bestAnnual = Math.min(paygLeapAnnual, weeklyAnnual, afterTaxPass);
+      const yaSuffix = youngAdultLeap ? ' · 19–25' : '';
+      if (bestAnnual === paygLeapAnnual) {
         annualCommuteCash = paygLeapAnnual;
-        transitFareLabel = `${t.leapFareZone} (€${t.leapSingleEur.toFixed(2)} Leap)`;
+        transitFareLabel = `${t.leapFareZone} (€${effSingle.toFixed(2)} Leap${yaSuffix})`;
+      } else if (bestAnnual === weeklyAnnual) {
+        annualCommuteCash = weeklyAnnual;
+        transitFareLabel = `TFI 7-Day (€${effWeekly.toFixed(2).replace(/\.00$/, '')}/wk${yaSuffix})`;
       } else {
         annualCommuteCash = afterTaxPass;
         transitFareLabel = `TaxSaver ${Math.round(taxSaverRate * 100)}% Pass`;

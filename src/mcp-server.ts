@@ -925,6 +925,7 @@ export function createBrocMcpServer(options: CreateBrocMcpServerOptions = {}): M
         interestRatePct: z.number().optional().describe('Mortgage interest rate % on 90% LTV 30-year loan (default 3.55%).'),
         hourlyTimeValueEur: z.number().optional().describe('Personal value of 1 hour spent commuting in EUR (default €20/hr Dublin, €18/hr Cork/Galway; set 0 for pure cash).'),
         taxSaverMarginalRate: z.number().optional().describe('TaxSaver relief rate: 0.52 (higher band) or 0.285 (standard band).'),
+        youngAdultLeap: z.boolean().optional().describe('Apply TFI Young Adult (19–25) / Student 50% Leap discount to PAYG fares and 7-day caps/zonal tickets.'),
         focusTown: z.string().optional().describe('Optional town or county to spotlight (e.g. "Naas", "Maynooth", "Midleton", "Cobh", "Mallow", "Kinsale", "Oranmore", "Athenry", "Tuam").')
       },
       annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
