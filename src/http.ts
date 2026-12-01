@@ -163,6 +163,82 @@ function resolvePublicBaseUrl(req: Request): string {
   return `${proto}://${req.get('host')}`;
 }
 
+function parseFiniteQueryNumber(raw: unknown, min?: number, max?: number): number | undefined {
+  if (raw === undefined || raw === null || raw === '') return undefined;
+  const n = Number(raw);
+  if (!Number.isFinite(n)) return undefined;
+  if (min !== undefined && n < min) return min;
+  if (max !== undefined && n > max) return max;
+  return n;
+}
+
+interface RateLimitBucket {
+  count: number;
+  resetAt: number;
+}
+
+const MAX_RATE_LIMIT_BUCKETS = 5000;
+
+function createRateLimiter(options: {
+  tier: string;
+  windowMs: number;
+  maxRequests: number;
+  keyGenerator?: (req: Request) => string;
+}) {
+  const buckets = new Map<string, RateLimitBucket>();
+
+  return (req: Request, res: Response, next: NextFunction): void => {
+    const enabledFlag = (process.env.BROC_RATE_LIMIT_ENABLED || '').trim().toLowerCase();
+    if (enabledFlag === '0' || enabledFlag === 'false' || enabledFlag === 'off') {
+      next();
+      return;
+    }
+
+    const overrideMax = Number(process.env[`BROC_RL_${options.tier.toUpperCase()}_MAX`] || '');
+    const limit = Number.isFinite(overrideMax) && overrideMax > 0 ? overrideMax : options.maxRequests;
+
+    const now = Date.now();
+    const rawKey = options.keyGenerator ? options.keyGenerator(req) : getClientIp(req) || 'unknown';
+    const key = `${options.tier}:${rawKey}`;
+
+    let bucket = buckets.get(key);
+    if (!bucket || now >= bucket.resetAt) {
+      if (buckets.size >= MAX_RATE_LIMIT_BUCKETS) {
+        // Evict expired entries first, then oldest entry to keep memory strictly bounded
+        for (const [k, b] of buckets.entries()) {
+          if (now >= b.resetAt) buckets.delete(k);
+        }
+        if (buckets.size >= MAX_RATE_LIMIT_BUCKETS) {
+          const oldest = buckets.keys().next().value;
+          if (oldest !== undefined) buckets.delete(oldest);
+        }
+      }
+      bucket = { count: 0, resetAt: now + options.windowMs };
+      buckets.set(key, bucket);
+    }
+
+    bucket.count += 1;
+    const remaining = Math.max(0, limit - bucket.count);
+    const resetSeconds = Math.max(1, Math.ceil((bucket.resetAt - now) / 1000));
+
+    res.setHeader('RateLimit-Limit', String(limit));
+    res.setHeader('RateLimit-Remaining', String(remaining));
+    res.setHeader('RateLimit-Reset', String(resetSeconds));
+
+    if (bucket.count > limit) {
+      res.setHeader('Retry-After', String(resetSeconds));
+      res.status(429).json({
+        ok: false,
+        error: 'Too many requests. Please slow down and retry shortly.',
+        retryAfterSeconds: resetSeconds
+      });
+      return;
+    }
+
+    next();
+  };
+}
+
 export function createBrocHttpApp() {
   // Never allow arbitrary server filesystem reads on the remote HTTP server by default
   if (process.env.BROC_DISABLE_LOCAL_FILE_READ === undefined) {
@@ -170,12 +246,13 @@ export function createBrocHttpApp() {
   }
 
   const app = express();
+  app.set('trust proxy', 1);
   app.disable('x-powered-by');
 
   app.use(
     cors({
       origin: '*',
-      exposedHeaders: ['Mcp-Session-Id']
+      exposedHeaders: ['Mcp-Session-Id', 'RateLimit-Limit', 'RateLimit-Remaining', 'RateLimit-Reset', 'Retry-After']
     })
   );
 
@@ -195,6 +272,37 @@ export function createBrocHttpApp() {
     res.setHeader('Cache-Control', 'no-store, private, max-age=0');
     next();
   };
+
+  const cachePublic5m = (_req: Request, res: Response, next: NextFunction) => {
+    res.setHeader('Cache-Control', 'public, max-age=300, s-maxage=600');
+    next();
+  };
+
+  // Tiered per-IP / per-session rate limiting (prevents Cloud Run abuse & CDP Postgres write amplification)
+  const heavyCsvRateLimit = createRateLimiter({
+    tier: 'csv',
+    windowMs: 60_000,
+    maxRequests: 15
+  });
+  const restApiRateLimit = createRateLimiter({
+    tier: 'rest',
+    windowMs: 60_000,
+    maxRequests: 60
+  });
+  const mcpProtocolRateLimit = createRateLimiter({
+    tier: 'mcp',
+    windowMs: 60_000,
+    maxRequests: 120,
+    keyGenerator: (req: Request) => {
+      const rawSid = req.headers['mcp-session-id'];
+      const sid = (Array.isArray(rawSid) ? rawSid[0] : rawSid)?.trim();
+      return sid ? `sid:${sid.slice(0, 64)}` : `ip:${getClientIp(req) || 'unknown'}`;
+    }
+  });
+
+  app.use(['/api/v1/csv/analyze', '/api/v1/csv/sankey'], heavyCsvRateLimit);
+  app.use('/api/v1', restApiRateLimit);
+  app.use(['/mcp', '/sse', '/messages'], mcpProtocolRateLimit);
 
   // ─── Health & Multi-LLM Discovery ────────────────────────────────────────
   const DEFAULT_OPENAI_CHALLENGE = 'PRB2pHvZJ-At77OExwk2L5hZQC1AywRHFWPzxwpEcmk';
@@ -945,19 +1053,19 @@ export function createBrocHttpApp() {
   });
 
   // ─── Broc Data Lab REST Routes (/api/v1/datalab/*) for OpenAPI & GEO ─────
-  app.get('/api/v1/datalab/housing', (req: Request, res: Response) => {
+  app.get('/api/v1/datalab/housing', cachePublic5m, (req: Request, res: Response) => {
     const startedAt = Date.now();
     const out = analyzeDublinHousing({
       city: (req.query.city as 'dublin' | 'cork' | 'galway') || undefined,
       mode: (req.query.mode as 'rent' | 'mortgage' | 'both') || 'both',
-      grossAnnualSalary: req.query.salary ? Number(req.query.salary) : undefined,
+      grossAnnualSalary: parseFiniteQueryNumber(req.query.salary, 0, 10_000_000),
       filingStatus: (req.query.filingStatus as 'single' | 'couple_dual') || undefined,
       postcodeOrArea: req.query.area as string | undefined,
       buyerType: (req.query.buyerType as 'ftb' | 'mover') || undefined,
       propertyType: (req.query.propertyType as 'median_all' | 'house_3bed' | 'apt_2bed') || undefined,
       useCbiException: req.query.useCbiException === 'true',
       useHelpToBuy: req.query.useHelpToBuy === 'true',
-      year: req.query.year ? Number(req.query.year) : undefined
+      year: parseFiniteQueryNumber(req.query.year, 2012, 2030)
     });
     trackRestCall(req, 'datalab_housing', startedAt, 200, true, undefined, {
       datalab_city: out.city,
@@ -966,11 +1074,11 @@ export function createBrocHttpApp() {
     res.json(out);
   });
 
-  app.get('/api/v1/datalab/commuter', (req: Request, res: Response) => {
+  app.get('/api/v1/datalab/commuter', cachePublic5m, (req: Request, res: Response) => {
     const startedAt = Date.now();
     const out = compareDublinCommuterTowns({
       city: (req.query.city as 'dublin' | 'cork' | 'galway') || undefined,
-      officeDaysPerWeek: req.query.officeDays ? Number(req.query.officeDays) : undefined,
+      officeDaysPerWeek: parseFiniteQueryNumber(req.query.officeDays, 0, 7),
       commuteMode: (req.query.commuteMode as 'petrol' | 'ev' | 'public_taxsaver') || undefined,
       focusTown: req.query.town as string | undefined
     });
@@ -981,7 +1089,7 @@ export function createBrocHttpApp() {
     res.json(out);
   });
 
-  app.get('/api/v1/datalab/emigrate', (req: Request, res: Response) => {
+  app.get('/api/v1/datalab/emigrate', cachePublic5m, (req: Request, res: Response) => {
     const startedAt = Date.now();
     const out = simulateIrelandEmigration({
       city: (req.query.city as 'dublin' | 'cork' | 'galway') || undefined,
@@ -995,12 +1103,12 @@ export function createBrocHttpApp() {
     res.json(out);
   });
 
-  app.get('/api/v1/datalab/childcare', (req: Request, res: Response) => {
+  app.get('/api/v1/datalab/childcare', cachePublic5m, (req: Request, res: Response) => {
     const startedAt = Date.now();
     const out = calculateIrelandChildcareAndTax({
       city: (req.query.city as 'dublin' | 'cork' | 'galway') || undefined,
-      partner1GrossEur: req.query.partner1Gross ? Number(req.query.partner1Gross) : undefined,
-      partner2GrossEur: req.query.partner2Gross ? Number(req.query.partner2Gross) : undefined,
+      partner1GrossEur: parseFiniteQueryNumber(req.query.partner1Gross, 0, 10_000_000),
+      partner2GrossEur: parseFiniteQueryNumber(req.query.partner2Gross, 0, 10_000_000),
       region: (req.query.region as 'dublin_south' | 'dublin_north_west' | 'commuter' | 'cork' | 'galway' | 'cork_galway' | 'regional') || undefined
     });
     trackRestCall(req, 'datalab_childcare', startedAt, 200, true, undefined, {
@@ -1010,13 +1118,13 @@ export function createBrocHttpApp() {
     res.json(out);
   });
 
-  app.get('/api/v1/datalab/everyday-leaks', (req: Request, res: Response) => {
+  app.get('/api/v1/datalab/everyday-leaks', cachePublic5m, (req: Request, res: Response) => {
     const startedAt = Date.now();
     const out = calculateEverydayWealthLeaks({
       city: (req.query.city as 'dublin' | 'cork' | 'galway') || undefined,
       focus: (req.query.focus as 'bank_inertia' | 'coffee' | 'lunch' | 'all') || 'all',
-      savingsBalanceEur: req.query.savingsBalance ? Number(req.query.savingsBalance) : undefined,
-      grossAnnualSalaryEur: req.query.salary ? Number(req.query.salary) : undefined
+      savingsBalanceEur: parseFiniteQueryNumber(req.query.savingsBalance, 0, 100_000_000),
+      grossAnnualSalaryEur: parseFiniteQueryNumber(req.query.salary, 0, 10_000_000)
     });
     trackRestCall(req, 'datalab_everyday_leaks', startedAt, 200, true, undefined, {
       datalab_city: out.city,

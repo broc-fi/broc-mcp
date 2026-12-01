@@ -826,6 +826,30 @@ async function runVerification() {
     assert.ok(!serialized.includes('Virgin Media'), 'Must never leak user current provider name to CDP');
 
     console.log(`   ✓ Privacy-safe CDP telemetry (${capturedCdpCalls.length} calls) & UTM attribution passed`);
+
+    // Verify tiered REST API rate limiting & Cache-Control on /api/v1/datalab/housing
+    process.env.BROC_RL_REST_MAX = '2';
+    const rlApp = createBrocHttpApp();
+    const rlServer = http.createServer(rlApp);
+    await new Promise<void>(resolve => rlServer.listen(0, '127.0.0.1', () => resolve()));
+    const rlAddr = rlServer.address() as { port: number };
+    const rlBase = `http://127.0.0.1:${rlAddr.port}`;
+    try {
+      const r1 = await fetch(`${rlBase}/api/v1/datalab/housing?city=cork&salary=55000`);
+      assert.equal(r1.status, 200);
+      assert.equal(r1.headers.get('ratelimit-limit'), '2');
+      assert.equal(r1.headers.get('ratelimit-remaining'), '1');
+      assert.ok((r1.headers.get('cache-control') || '').includes('max-age=300'));
+      const r2 = await fetch(`${rlBase}/api/v1/datalab/housing?city=cork&salary=notanumber`);
+      assert.equal(r2.status, 200, 'Non-numeric salary must safely fall back instead of NaN');
+      const r3 = await fetch(`${rlBase}/api/v1/datalab/housing?city=cork&salary=55000`);
+      assert.equal(r3.status, 429, '3rd request within window must return 429 Too Many Requests');
+      assert.ok(Number(r3.headers.get('retry-after')) >= 1, '429 response must include Retry-After header');
+      console.log('   ✓ Tiered REST API rate limiting (429 + Retry-After) & query clamping passed');
+    } finally {
+      delete process.env.BROC_RL_REST_MAX;
+      await new Promise<void>(resolve => rlServer.close(() => resolve()));
+    }
   } finally {
     delete process.env.BROC_CDP_ENABLED;
     delete process.env.BROC_CDP_URL;
