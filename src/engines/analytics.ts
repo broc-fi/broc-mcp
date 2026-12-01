@@ -14,7 +14,7 @@ import { createHmac, randomBytes } from 'node:crypto';
  */
 
 const DEFAULT_CDP_BASE_URL = 'https://api-gateway-109256584979.europe-west1.run.app/v1/cdp';
-const SERVER_VERSION = '1.3.0';
+const SERVER_VERSION = '1.3.1';
 const REQUEST_TIMEOUT_MS = 3000;
 const MAX_TRACKED_SESSIONS = 2000;
 
@@ -99,6 +99,79 @@ export function getCdpBaseUrl(): string {
   return raw.replace(/\/+$/, '');
 }
 
+const AUTOMATED_PROBE_PATTERNS = [
+  /googlehc/i,
+  /kube-probe/i,
+  /uptimerobot/i,
+  /better\s?stack/i,
+  /better\s?uptime/i,
+  /pingdom/i,
+  /statuscake/i,
+  /datadog/i,
+  /newrelic/i,
+  /site24x7/i,
+  /freshping/i,
+  /checkly/i,
+  /hetrixtools/i,
+  /healthcheck/i,
+  /synthetic/i,
+  /headlesschrome/i,
+  /lighthouse/i,
+  /googlebot/i,
+  /bingbot/i,
+  /yandexbot/i,
+  /baiduspider/i,
+  /duckduckbot/i,
+  /applebot/i,
+  /ahrefsbot/i,
+  /semrushbot/i,
+  /mj12bot/i,
+  /dotbot/i,
+  /petalbot/i,
+  /bytespider/i,
+  /facebookexternalhit/i,
+  /twitterbot/i,
+  /linkedinbot/i,
+  /slackbot/i,
+  /discordbot/i,
+  /telegrambot/i,
+  /gptbot/i,
+  /claudebot/i,
+  /oai-searchbot/i,
+  /perplexitybot/i,
+  /ccbot/i,
+  /amazonbot/i,
+  /meta-externalagent/i,
+  /crawler|spider|scraper/i,
+  /go-http-client/i,
+  /python-urllib/i,
+  /libwww-perl/i,
+  /scrapy/i,
+  /zgrab|censys|shodan|masscan|nmap/i
+];
+
+const INTERACTIVE_AI_CLIENT_PATTERNS = [
+  /chatgpt-user/i,
+  /claude-user/i,
+  /perplexity-user/i,
+  /openai-mcp/i,
+  /anthropic/i
+];
+
+/**
+ * Returns true when the request User-Agent (or clientName) looks like an
+ * uptime monitor, cloud health probe, security scanner, or passive crawler
+ * rather than a human or interactive AI client session.
+ */
+export function isAutomatedProbe(userAgent?: string, clientName?: string): boolean {
+  const combined = `${clientName || ''} ${userAgent || ''}`.trim();
+  if (!combined) return false;
+  if (INTERACTIVE_AI_CLIENT_PATTERNS.some(re => re.test(combined))) {
+    return false;
+  }
+  return AUTOMATED_PROBE_PATTERNS.some(re => re.test(combined));
+}
+
 /**
  * Derive a deterministic, pseudonymous CDP guest_id (`gst_<24-hex>`) from an
  * ephemeral connection namespace or request seed. Never reversible to PII.
@@ -107,6 +180,26 @@ export function deriveCdpGuestId(seed?: string): string {
   const input = seed || randomBytes(16).toString('hex');
   const hash = createHmac('sha256', HASH_SECRET).update(`guest:${input}`).digest('hex').slice(0, 24);
   return `gst_${hash}`;
+}
+
+/**
+ * Derive a daily-rotating pseudonymous CDP guest_id (`gst_<24-hex>`) for
+ * stateless HTTP/MCP requests so repeated hits, reconnects, or container
+ * recycles from the same client within a UTC day count as 1 DAU instead of N.
+ * Raw IP/UA values are only hashed with a server secret and never stored.
+ */
+export function deriveDailyRequestGuestId(
+  clientIp?: string,
+  userAgent?: string,
+  clientName?: string,
+  dateKey: string = new Date().toISOString().slice(0, 10)
+): string {
+  const normIp = (clientIp || '').trim();
+  const normUa = (userAgent || '').trim().slice(0, 160);
+  const normClient = (clientName || '').trim().toLowerCase().slice(0, 80);
+  const fingerprint = `${normIp}|${normClient}|${normUa}`;
+  const seed = normIp || normUa || normClient ? `day:${dateKey}:${fingerprint}` : `day:${dateKey}:anon`;
+  return deriveCdpGuestId(seed);
 }
 
 /**

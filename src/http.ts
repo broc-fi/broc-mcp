@@ -48,8 +48,10 @@ import {
   McpAnalyticsIdentity,
   deriveCdpGuestId,
   deriveCdpSessionId,
+  deriveDailyRequestGuestId,
   endMcpSession,
   ensureMcpSessionStarted,
+  isAutomatedProbe,
   trackMcpEvent
 } from './engines/analytics.js';
 
@@ -57,6 +59,25 @@ function getUserAgent(req: Request): string | undefined {
   const ua = req.headers['user-agent'];
   return Array.isArray(ua) ? ua[0] : ua;
 }
+
+function getClientIp(req: Request): string | undefined {
+  const xff = req.headers['x-forwarded-for'];
+  const raw = Array.isArray(xff) ? xff[0] : xff;
+  if (raw) {
+    const first = raw.split(',')[0]?.trim();
+    if (first) return first;
+  }
+  return req.ip || req.socket?.remoteAddress || undefined;
+}
+
+const DISCOVERY_MANIFEST_ASSETS = new Set([
+  'root_manifest',
+  'openapi_json',
+  'llms_txt',
+  'llms_full_txt',
+  'well_known_mcp_json',
+  'well_known_ai_plugin_json'
+]);
 
 function extractInitializeClientInfo(body: unknown): { clientName?: string; clientVersion?: string; protocolVersion?: string } {
   const messages = Array.isArray(body) ? body : body ? [body] : [];
@@ -74,12 +95,21 @@ function extractInitializeClientInfo(body: unknown): { clientName?: string; clie
 }
 
 function trackWebAssetFetch(req: Request, asset: string, extra: Record<string, unknown> = {}): void {
+  const userAgent = getUserAgent(req);
+  if (isAutomatedProbe(userAgent)) return;
+
+  const isDiscovery = DISCOVERY_MANIFEST_ASSETS.has(asset);
   const identity: McpAnalyticsIdentity = {
-    guestId: deriveCdpGuestId(),
+    guestId: deriveDailyRequestGuestId(getClientIp(req), userAgent),
     transport: 'web',
-    userAgent: getUserAgent(req)
+    userAgent
   };
-  trackMcpEvent('mcp_asset_fetch', identity, { asset, path: req.path, ...extra });
+  trackMcpEvent(
+    'mcp_asset_fetch',
+    identity,
+    { asset, path: req.path, is_discovery_asset: isDiscovery, ...extra },
+    isDiscovery ? { app_surface: 'mcp_discovery' } : {}
+  );
 }
 
 function trackRestCall(
@@ -91,10 +121,15 @@ function trackRestCall(
   sessionSeed?: string,
   extra: Record<string, unknown> = {}
 ): void {
+  const userAgent = getUserAgent(req);
+  if (!sessionSeed && isAutomatedProbe(userAgent)) return;
+
   const identity: McpAnalyticsIdentity = {
-    guestId: deriveCdpGuestId(sessionSeed),
+    guestId: sessionSeed
+      ? deriveCdpGuestId(sessionSeed)
+      : deriveDailyRequestGuestId(getClientIp(req), userAgent),
     transport: 'rest',
-    userAgent: getUserAgent(req)
+    userAgent
   };
   trackMcpEvent('mcp_rest_call', identity, {
     endpoint,
@@ -168,7 +203,7 @@ export function createBrocHttpApp() {
     res.json({
       status: 'ok',
       service: 'broc-financial-mcp',
-      version: '1.3.0',
+      version: '1.3.1',
       security: {
         sessionIsolation: 'per-connection-namespace + 128-bit-opaque-rest-tokens',
         localFileReadDisabled: process.env.BROC_DISABLE_LOCAL_FILE_READ === '1'
@@ -200,7 +235,7 @@ export function createBrocHttpApp() {
     res.json({
       name: 'Broc MCP & Universal AI Chat Server (Clara & Clive)',
       tagline: 'Where financial noise becomes peace.',
-      version: '1.3.0',
+      version: '1.3.1',
       endpoints: {
         launchPadHtml: `${base}/launch`,
         universalZeroInstallSkill: `${base}/skill.md`,
@@ -287,9 +322,9 @@ export function createBrocHttpApp() {
     res.json({
       name: 'broc-financial-mcp',
       title: 'Broc (Clara, Clive & Data Lab)',
-      version: '1.3.0',
+      version: '1.3.1',
       description:
-        'Audit bank CSV statements, map Sankey cash flows, run 8 Irish Data Lab housing/commute/emigration/childcare/DIRT calculators, and compare Irish broadband/energy/mobile/savings deals.',
+        'Audit bank CSV statements, map Sankey cash flows, run 8 Irish Data Lab housing/commute/emigration/childcare/DIRT calculators across Dublin, Cork & Galway, and compare Irish broadband/energy/mobile/savings deals.',
       homepage: 'https://broc.fi',
       endpoints: {
         streamableHttp: `${base}/mcp`,
@@ -307,9 +342,9 @@ export function createBrocHttpApp() {
       name_for_human: 'Broc (Clara, Clive & Data Lab)',
       name_for_model: 'broc_financial',
       description_for_human:
-        'Audit bank CSV statements, map Sankey cash flows, run 2026 Irish Data Lab housing/commute/childcare calculators, and compare household bills.',
+        'Audit bank CSV statements, map Sankey cash flows, run 2026 Irish Data Lab calculators for Dublin, Cork & Galway, and compare household bills.',
       description_for_model:
-        'Use Broc to parse bank CSV statements shared in chat (Revolut, AIB, BOI, PTSB, N26, Bunq, Monzo), build Sankey cash flow maps, run 2026 Irish Data Lab calculators (Dublin 28-postcode rent & mortgage LTI/HTB maps, 16 Leinster commuter towns, 7-city emigration simulator, NCS/ECCE childcare & Joint Assessment tax math, and 33% DIRT bank inertia / coffee AVC / office lunch calculators), compare Irish utility/broadband/mobile/savings/streaming deals, read Broc Blog posts, and explain Broc’s purpose, pricing, and Open Banking security.',
+        'Use Broc to parse bank CSV statements shared in chat (Revolut, AIB, BOI, PTSB, N26, Bunq, Monzo), build Sankey cash flow maps, run 2026 Irish Data Lab calculators across Dublin (28 zones), Cork (25 zones) & Galway (24 zones) including rent & mortgage LTI/HTB maps, commuter belt towns, 8-city emigration simulator, NCS/ECCE childcare & Joint Assessment tax math, and 33% DIRT bank inertia / coffee AVC / office lunch calculators, compare Irish utility/broadband/mobile/savings/streaming deals, read Broc Blog posts, and explain Broc’s purpose, pricing, and Open Banking security.',
       auth: { type: 'none' },
       api: {
         type: 'openapi',
@@ -387,10 +422,11 @@ export function createBrocHttpApp() {
         }
         const mintedSid = randomUUID();
         const namespace = deriveSessionNamespace(mintedSid);
-        const cdpGuestId = deriveCdpGuestId(namespace);
-        const cdpSessionId = deriveCdpSessionId(namespace);
         const initInfo = extractInitializeClientInfo(req.body);
         const userAgent = getUserAgent(req);
+        const cdpGuestId = deriveDailyRequestGuestId(getClientIp(req), userAgent, initInfo.clientName);
+        const cdpSessionId = deriveCdpSessionId(namespace);
+        const isProbe = isAutomatedProbe(userAgent, initInfo.clientName);
         const cdpIdentity: McpAnalyticsIdentity = {
           guestId: cdpGuestId,
           sessionId: cdpSessionId,
@@ -406,13 +442,15 @@ export function createBrocHttpApp() {
           maxRequestBodySize: 15 * 1024 * 1024,
           onsessioninitialized: (sid: string) => {
             httpTransports.set(sid, { transport, namespace });
-            void ensureMcpSessionStarted(cdpIdentity, {
-              protocol_version: initInfo.protocolVersion
-            });
-            trackMcpEvent('mcp_session_start', cdpIdentity, {
-              protocol_version: initInfo.protocolVersion,
-              recovered: false
-            });
+            if (!isProbe) {
+              void ensureMcpSessionStarted(cdpIdentity, {
+                protocol_version: initInfo.protocolVersion
+              });
+              trackMcpEvent('mcp_session_start', cdpIdentity, {
+                protocol_version: initInfo.protocolVersion,
+                recovered: false
+              });
+            }
           }
         });
 
@@ -443,9 +481,9 @@ export function createBrocHttpApp() {
       // fulfill POST tool/resource calls seamlessly using the session's deterministic namespace.
       if (req.method === 'POST' && sessionIdHeader && /^[A-Za-z0-9_-]{8,128}$/.test(sessionIdHeader)) {
         const namespace = deriveSessionNamespace(sessionIdHeader);
-        const cdpGuestId = deriveCdpGuestId(namespace);
-        const cdpSessionId = deriveCdpSessionId(namespace);
         const userAgent = getUserAgent(req);
+        const cdpGuestId = deriveDailyRequestGuestId(getClientIp(req), userAgent);
+        const cdpSessionId = deriveCdpSessionId(namespace);
         const recoveryTransport = new StreamableHTTPServerTransport({
           sessionIdGenerator: undefined,
           enableJsonResponse: true,
@@ -501,9 +539,10 @@ export function createBrocHttpApp() {
 
   app.get('/sse', noStore, async (req: Request, res: Response) => {
     const namespace = generateConnectionNamespace();
-    const cdpGuestId = deriveCdpGuestId(namespace);
-    const cdpSessionId = deriveCdpSessionId(namespace);
     const userAgent = getUserAgent(req);
+    const cdpGuestId = deriveDailyRequestGuestId(getClientIp(req), userAgent);
+    const cdpSessionId = deriveCdpSessionId(namespace);
+    const isProbe = isAutomatedProbe(userAgent);
     const cdpIdentity: McpAnalyticsIdentity = {
       guestId: cdpGuestId,
       sessionId: cdpSessionId,
@@ -512,8 +551,10 @@ export function createBrocHttpApp() {
     };
     const transport = new SSEServerTransport('/messages', res);
     sseTransports.set(transport.sessionId, { transport, namespace });
-    void ensureMcpSessionStarted(cdpIdentity);
-    trackMcpEvent('mcp_session_start', cdpIdentity, { recovered: false });
+    if (!isProbe) {
+      void ensureMcpSessionStarted(cdpIdentity);
+      trackMcpEvent('mcp_session_start', cdpIdentity, { recovered: false });
+    }
     res.on('close', () => {
       sseTransports.delete(transport.sessionId);
       clearNamespaceSessions(namespace);
@@ -856,6 +897,7 @@ export function createBrocHttpApp() {
   app.get('/api/v1/datalab/housing', (req: Request, res: Response) => {
     const startedAt = Date.now();
     const out = analyzeDublinHousing({
+      city: (req.query.city as 'dublin' | 'cork' | 'galway') || undefined,
       mode: (req.query.mode as 'rent' | 'mortgage' | 'both') || 'both',
       grossAnnualSalary: req.query.salary ? Number(req.query.salary) : undefined,
       filingStatus: (req.query.filingStatus as 'single' | 'couple_dual') || undefined,
@@ -866,50 +908,69 @@ export function createBrocHttpApp() {
       useHelpToBuy: req.query.useHelpToBuy === 'true',
       year: req.query.year ? Number(req.query.year) : undefined
     });
-    trackRestCall(req, 'datalab_housing', startedAt, 200, true, undefined, { housing_mode: req.query.mode || 'both' });
+    trackRestCall(req, 'datalab_housing', startedAt, 200, true, undefined, {
+      datalab_city: out.city,
+      housing_mode: req.query.mode || 'both'
+    });
     res.json(out);
   });
 
   app.get('/api/v1/datalab/commuter', (req: Request, res: Response) => {
     const startedAt = Date.now();
     const out = compareDublinCommuterTowns({
+      city: (req.query.city as 'dublin' | 'cork' | 'galway') || undefined,
       officeDaysPerWeek: req.query.officeDays ? Number(req.query.officeDays) : undefined,
       commuteMode: (req.query.commuteMode as 'petrol' | 'ev' | 'public_taxsaver') || undefined,
       focusTown: req.query.town as string | undefined
     });
-    trackRestCall(req, 'datalab_commuter', startedAt, 200, true, undefined, { commute_mode: req.query.commuteMode || 'petrol' });
+    trackRestCall(req, 'datalab_commuter', startedAt, 200, true, undefined, {
+      datalab_city: out.city,
+      commute_mode: req.query.commuteMode || 'petrol'
+    });
     res.json(out);
   });
 
   app.get('/api/v1/datalab/emigrate', (req: Request, res: Response) => {
     const startedAt = Date.now();
     const out = simulateIrelandEmigration({
+      city: (req.query.city as 'dublin' | 'cork' | 'galway') || undefined,
       career: (req.query.career as 'nurse' | 'teacher' | 'software' | 'accountant' | 'electrician') || undefined,
       housingStyle: (req.query.housingStyle as 'roomshare' | 'one_bed') || undefined
     });
-    trackRestCall(req, 'datalab_emigrate', startedAt, 200, true, undefined, { career: req.query.career || 'software' });
+    trackRestCall(req, 'datalab_emigrate', startedAt, 200, true, undefined, {
+      datalab_city: out.city,
+      career: req.query.career || 'software'
+    });
     res.json(out);
   });
 
   app.get('/api/v1/datalab/childcare', (req: Request, res: Response) => {
     const startedAt = Date.now();
     const out = calculateIrelandChildcareAndTax({
+      city: (req.query.city as 'dublin' | 'cork' | 'galway') || undefined,
       partner1GrossEur: req.query.partner1Gross ? Number(req.query.partner1Gross) : undefined,
       partner2GrossEur: req.query.partner2Gross ? Number(req.query.partner2Gross) : undefined,
-      region: (req.query.region as 'dublin_south' | 'dublin_north_west' | 'commuter' | 'cork_galway' | 'regional') || undefined
+      region: (req.query.region as 'dublin_south' | 'dublin_north_west' | 'commuter' | 'cork' | 'galway' | 'cork_galway' | 'regional') || undefined
     });
-    trackRestCall(req, 'datalab_childcare', startedAt, 200, true, undefined, { region: req.query.region || 'dublin_south' });
+    trackRestCall(req, 'datalab_childcare', startedAt, 200, true, undefined, {
+      datalab_city: out.city,
+      region: req.query.region || out.city
+    });
     res.json(out);
   });
 
   app.get('/api/v1/datalab/everyday-leaks', (req: Request, res: Response) => {
     const startedAt = Date.now();
     const out = calculateEverydayWealthLeaks({
+      city: (req.query.city as 'dublin' | 'cork' | 'galway') || undefined,
       focus: (req.query.focus as 'bank_inertia' | 'coffee' | 'lunch' | 'all') || 'all',
       savingsBalanceEur: req.query.savingsBalance ? Number(req.query.savingsBalance) : undefined,
       grossAnnualSalaryEur: req.query.salary ? Number(req.query.salary) : undefined
     });
-    trackRestCall(req, 'datalab_everyday_leaks', startedAt, 200, true, undefined, { focus: req.query.focus || 'all' });
+    trackRestCall(req, 'datalab_everyday_leaks', startedAt, 200, true, undefined, {
+      datalab_city: out.city,
+      focus: req.query.focus || 'all'
+    });
     res.json(out);
   });
 

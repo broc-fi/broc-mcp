@@ -215,7 +215,7 @@ async function runVerification() {
     'simulate_ireland_emigration'
   ]);
 
-  // Verify all 5 new Broc Data Lab MCP tools + interactive widget metadata
+  // Verify all 5 Broc Data Lab MCP tools across Dublin, Cork & Galway + interactive widget metadata
   const dlHousingRes = await client.callTool({
     name: 'analyze_dublin_housing',
     arguments: { mode: 'both', grossAnnualSalary: 68000, postcodeOrArea: 'D8', buyerType: 'ftb', useHelpToBuy: true }
@@ -225,6 +225,25 @@ async function runVerification() {
   assert.ok(dlHousingMd.includes('Dublin 8') && dlHousingMd.includes('datalab.broc.fi'), 'Housing tool must output D8 metrics & Data Lab link');
   assert.ok((dlHousingRes.structuredContent as { widget?: { interactiveUrl?: string } }).widget?.interactiveUrl?.includes('datalab.broc.fi'));
 
+  // Cork & Galway Housing (both explicit city and auto-inferred from area)
+  const dlCorkHousing = await client.callTool({
+    name: 'analyze_dublin_housing',
+    arguments: { mode: 'mortgage', grossAnnualSalary: 65000, postcodeOrArea: 'Douglas', buyerType: 'ftb', useHelpToBuy: true }
+  });
+  assert.ok(!dlCorkHousing.isError);
+  assert.equal((dlCorkHousing.structuredContent as { city: string }).city, 'cork', 'Douglas must auto-infer Cork (25 zones)');
+  assert.equal((dlCorkHousing.structuredContent as { summary: { totalZones: number } }).summary.totalZones, 25);
+  assert.ok((dlCorkHousing.structuredContent as { widget: { interactiveUrl: string } }).widget.interactiveUrl.endsWith('/cork'));
+
+  const dlGalwayHousing = await client.callTool({
+    name: 'analyze_dublin_housing',
+    arguments: { city: 'galway', mode: 'rent', grossAnnualSalary: 58000, postcodeOrArea: 'Salthill' }
+  });
+  assert.ok(!dlGalwayHousing.isError);
+  assert.equal((dlGalwayHousing.structuredContent as { city: string }).city, 'galway');
+  assert.equal((dlGalwayHousing.structuredContent as { summary: { totalZones: number } }).summary.totalZones, 24);
+  assert.ok((dlGalwayHousing.structuredContent as { widget: { canonicalUrl: string } }).widget.canonicalUrl.includes('/datalab/galway/rent-map'));
+
   const dlCommuteRes = await client.callTool({
     name: 'compare_dublin_commuter_towns',
     arguments: { officeDaysPerWeek: 3, commuteMode: 'public_taxsaver', focusTown: 'Maynooth' }
@@ -232,26 +251,43 @@ async function runVerification() {
   assert.ok(!dlCommuteRes.isError);
   assert.ok((dlCommuteRes.content as Array<{ text: string }>)[0].text.includes('Maynooth'));
 
+  const dlCorkCommute = await client.callTool({
+    name: 'compare_dublin_commuter_towns',
+    arguments: { officeDaysPerWeek: 3, commuteMode: 'public_taxsaver', focusTown: 'Midleton' }
+  });
+  assert.ok(!dlCorkCommute.isError);
+  assert.equal((dlCorkCommute.structuredContent as { city: string }).city, 'cork', 'Midleton must auto-infer Cork commuter belt');
+  assert.ok((dlCorkCommute.content as Array<{ text: string }>)[0].text.includes('Midleton') && (dlCorkCommute.content as Array<{ text: string }>)[0].text.includes('commutemap.datalab.broc.fi/cork'));
+
+  const dlGalwayCommute = await client.callTool({
+    name: 'compare_dublin_commuter_towns',
+    arguments: { city: 'galway', officeDaysPerWeek: 2, commuteMode: 'ev', focusTown: 'Oranmore' }
+  });
+  assert.ok(!dlGalwayCommute.isError);
+  assert.equal((dlGalwayCommute.structuredContent as { city: string }).city, 'galway');
+  assert.ok((dlGalwayCommute.content as Array<{ text: string }>)[0].text.includes('Oranmore'));
+
   const dlEmigrateRes = await client.callTool({
     name: 'simulate_ireland_emigration',
-    arguments: { career: 'nurse', housingStyle: 'roomshare' }
+    arguments: { city: 'galway', career: 'nurse', housingStyle: 'roomshare' }
   });
   assert.ok(!dlEmigrateRes.isError);
-  assert.ok((dlEmigrateRes.content as Array<{ text: string }>)[0].text.includes('Sydney'));
+  const dlEmigrateMd = (dlEmigrateRes.content as Array<{ text: string }>)[0].text;
+  assert.ok(dlEmigrateMd.includes('Sydney') && dlEmigrateMd.includes('Galway Baseline'));
 
   const dlChildcareRes = await client.callTool({
     name: 'calculate_ireland_childcare_and_tax',
-    arguments: { partner1GrossEur: 70000, partner2GrossEur: 48000, region: 'dublin_south' }
+    arguments: { city: 'cork', partner1GrossEur: 70000, partner2GrossEur: 48000 }
   });
   assert.ok(!dlChildcareRes.isError);
-  assert.ok((dlChildcareRes.content as Array<{ text: string }>)[0].text.includes('NCS'));
+  assert.ok((dlChildcareRes.content as Array<{ text: string }>)[0].text.includes('Cork City & Suburbs') && (dlChildcareRes.content as Array<{ text: string }>)[0].text.includes('NCS'));
 
   const dlLeaksRes = await client.callTool({
     name: 'calculate_everyday_wealth_leaks',
-    arguments: { focus: 'all', savingsBalanceEur: 25000, grossAnnualSalaryEur: 60000 }
+    arguments: { city: 'galway', focus: 'all', savingsBalanceEur: 25000, grossAnnualSalaryEur: 60000 }
   });
   assert.ok(!dlLeaksRes.isError);
-  assert.ok((dlLeaksRes.content as Array<{ text: string }>)[0].text.includes('DIRT'));
+  assert.ok((dlLeaksRes.content as Array<{ text: string }>)[0].text.includes('DIRT') && (dlLeaksRes.content as Array<{ text: string }>)[0].text.includes('coffee.datalab.broc.fi/galway'));
 
   const b64Csv = Buffer.from(REVOLUT_SAMPLE_CSV, 'utf8').toString('base64');
   const analyzeRes = await client.callTool({
@@ -345,10 +381,15 @@ async function runVerification() {
     assert.ok(dlWidgetHtml.includes("method: 'ui/open-link'") && dlWidgetHtml.includes('datalab.broc.fi'));
     const restHousing = await fetch(`${baseUrl}/api/v1/datalab/housing?mode=both&salary=65000&area=D6`).then(r => r.json());
     assert.ok(restHousing.markdown.includes('Dublin 6') && restHousing.widget.kpis.length >= 3);
+    const restCorkHousing = await fetch(`${baseUrl}/api/v1/datalab/housing?city=cork&mode=rent&salary=55000&area=Blackrock`).then(r => r.json());
+    assert.equal(restCorkHousing.city, 'cork');
+    assert.ok(restCorkHousing.focusZone.eircodeKey === 'T12-BR', 'city=cork + area=Blackrock must resolve Cork T12-BR');
+    const restGalwayCommuter = await fetch(`${baseUrl}/api/v1/datalab/commuter?city=galway&officeDays=3&town=Athenry`).then(r => r.json());
+    assert.ok(restGalwayCommuter.city === 'galway' && restGalwayCommuter.markdown.includes('Athenry'));
     const restCommuter = await fetch(`${baseUrl}/api/v1/datalab/commuter?officeDays=3&town=Naas`).then(r => r.json());
     assert.ok(restCommuter.markdown.includes('Naas'));
     const restEmigrate = await fetch(`${baseUrl}/api/v1/datalab/emigrate?career=software`).then(r => r.json());
-    assert.ok(restEmigrate.ranked.length === 7);
+    assert.equal(restEmigrate.ranked.length, 8, 'Emigrate simulator must include Dublin, Cork, Galway + 5 global cities');
     const restChildcare = await fetch(`${baseUrl}/api/v1/datalab/childcare?partner1Gross=65000&partner2Gross=45000`).then(r => r.json());
     assert.ok(typeof restChildcare.effectiveHourlyWage === 'number' && restChildcare.markdown.includes('NCS'));
     const restLeaks = await fetch(`${baseUrl}/api/v1/datalab/everyday-leaks?focus=all&savingsBalance=20000`).then(r => r.json());
@@ -669,9 +710,12 @@ async function runVerification() {
     });
     await tClient.close();
 
-    // Trigger REST & asset routes as well
+    // Trigger REST, asset, discovery & bot-filtered routes as well
     await fetch(`${telemetryBase}/api/v1/price-compare?q=broadband&spend=65`);
     await fetch(`${telemetryBase}/skill.md`);
+    await fetch(`${telemetryBase}/openapi.json`);
+    await fetch(`${telemetryBase}/llms.txt`, { headers: { 'user-agent': 'Googlebot/2.1 (+http://www.google.com/bot.html)' } });
+    await fetch(`${telemetryBase}/`, { headers: { 'user-agent': 'BetterStack-Uptime/1.0' } });
     const tLaunchHtml = await fetch(`${telemetryBase}/launch`).then(r => r.text());
     assert.ok(tLaunchHtml.includes('G-0619QLR223'), '/launch must include GA4 tracking snippet');
     const tWidgetHtml = await fetch(`${telemetryBase}/widgets/spending-dashboard`).then(r => r.text());
@@ -687,6 +731,23 @@ async function runVerification() {
     assert.ok(sessionStarts.length >= 1, 'Expected at least 1 CDP /session/start call');
     assert.ok(identifies.length >= 1, 'Expected at least 1 CDP /identify call');
     assert.ok(trackEvents.length >= 5, `Expected >= 5 CDP /track events, got ${trackEvents.length}`);
+
+    // Verify bot/uptime probes were dropped and discovery manifests are separated from app_surface='mcp'
+    const llmsEvents = trackEvents.filter(e => (e.body.properties as Record<string, unknown>).asset === 'llms_txt');
+    const rootManifestEvents = trackEvents.filter(e => (e.body.properties as Record<string, unknown>).asset === 'root_manifest');
+    assert.equal(llmsEvents.length, 0, 'Googlebot /llms.txt fetch must be filtered out of CDP');
+    assert.equal(rootManifestEvents.length, 0, 'BetterStack / fetch must be filtered out of CDP');
+
+    const openApiEvents = trackEvents.filter(e => (e.body.properties as Record<string, unknown>).asset === 'openapi_json');
+    assert.equal(openApiEvents.length, 1, 'Non-bot /openapi.json fetch should be tagged as mcp_discovery');
+    assert.equal((openApiEvents[0].body.context as Record<string, unknown>).app_surface, 'mcp_discovery');
+
+    // Verify repeated stateless fetches from the same client share one daily pseudonymous guest_id
+    const statelessEvents = trackEvents.filter(
+      e => e.body.event_name === 'mcp_asset_fetch' || e.body.event_name === 'mcp_rest_call'
+    );
+    const statelessGuestIds = new Set(statelessEvents.map(e => String(e.body.guest_id)));
+    assert.equal(statelessGuestIds.size, 1, `Repeated stateless fetches from same client must share 1 daily guest_id, got ${statelessGuestIds.size}`);
 
     const guestPattern = /^gst_[a-zA-Z0-9_-]{8,64}$/;
     const sessionPattern = /^ses_[a-zA-Z0-9_-]{8,64}$/;
