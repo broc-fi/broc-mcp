@@ -42,7 +42,8 @@ async function main() {
     '/openapi.json',
     '/widgets/spending-dashboard',
     '/widgets/sankey-cashflow',
-    '/widgets/price-compare'
+    '/widgets/price-compare',
+    '/widgets/datalab-explorer'
   ]) {
     const res = await fetch(`${baseUrl}${route}`);
     if (res.status !== 200) {
@@ -85,7 +86,23 @@ async function main() {
 
   try {
     const tools = await client1.listTools();
-    assert.equal(tools.tools.length, 10, `Expected 10 MCP tools, got ${tools.tools.length}`);
+    assert.equal(tools.tools.length, 15, `Expected 15 MCP tools, got ${tools.tools.length}`);
+
+    const corkCheck = await client1.callTool({
+      name: 'analyze_dublin_housing',
+      arguments: { city: 'cork', mode: 'mortgage', grossAnnualSalary: 65000, postcodeOrArea: 'Douglas' }
+    });
+    assert.ok(!corkCheck.isError);
+    assert.equal(corkCheck.structuredContent.city, 'cork');
+    assert.equal(corkCheck.structuredContent.summary.totalZones, 25);
+
+    const galwayCheck = await client1.callTool({
+      name: 'analyze_dublin_housing',
+      arguments: { city: 'galway', mode: 'rent', grossAnnualSalary: 58000, postcodeOrArea: 'Salthill' }
+    });
+    assert.ok(!galwayCheck.isError);
+    assert.equal(galwayCheck.structuredContent.city, 'galway');
+    assert.equal(galwayCheck.structuredContent.summary.totalZones, 24);
 
     const ingest = await client1.callTool({
       name: 'analyze_bank_csv',
