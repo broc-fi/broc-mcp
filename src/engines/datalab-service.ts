@@ -341,17 +341,17 @@ const CITY_HOUSING_CONFIG: Record<DataLabCityId, {
 };
 
 function buildDataLabUrls(slug: string | null, subdomain: string, city: DataLabCityId): { interactiveUrl: string; canonicalUrl: string; hubUrl: string } {
-  const cityPrefix = city === 'dublin' ? '' : `/${city}`;
+  const cityPrefix = `/ie/${city}`;
   const hubUrl = `https://broc.fi/datalab${cityPrefix}`;
   if (!slug) {
     return {
-      interactiveUrl: city === 'dublin' ? 'https://datalab.broc.fi' : `https://broc.fi/datalab/${city}`,
+      interactiveUrl: `https://datalab.broc.fi${cityPrefix}`,
       canonicalUrl: hubUrl,
       hubUrl
     };
   }
   return {
-    interactiveUrl: city === 'dublin' ? `https://${subdomain}` : `https://${subdomain}/${city}`,
+    interactiveUrl: `https://${subdomain}${cityPrefix}`,
     canonicalUrl: `https://broc.fi/datalab${cityPrefix}/${slug}`,
     hubUrl
   };

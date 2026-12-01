@@ -48,15 +48,15 @@ Broc connects to 2,000+ Irish and European bank accounts in 60 seconds via regul
 ## Key Links
 
 - [Homepage](https://broc.fi/)
-- [Broc Data Lab — 8 Free Irish Calculators & Reality Maps (Dublin, Cork & Galway)](https://datalab.broc.fi/) (https://broc.fi/datalab · https://broc.fi/datalab/cork · https://broc.fi/datalab/galway)
-  - [Dublin, Cork & Galway Rent Reality Maps](https://rentmap.datalab.broc.fi/) (https://broc.fi/datalab/rent-map · https://broc.fi/datalab/cork/rent-map · https://broc.fi/datalab/galway/rent-map)
-  - [Dublin, Cork & Galway Mortgage Reality Maps](https://mortgagemap.datalab.broc.fi/) (https://broc.fi/datalab/mortgage-map · https://broc.fi/datalab/cork/mortgage-map · https://broc.fi/datalab/galway/mortgage-map)
-  - [Commuter Belt Reality Map (Dublin, Cork & Galway)](https://commutemap.datalab.broc.fi/) (https://broc.fi/datalab/commuter-map)
-  - [“Should I Emigrate?” Simulator](https://emigrate.datalab.broc.fi/) (https://broc.fi/datalab/emigrate)
-  - [Childcare & 2nd Earner Reality](https://childcare.datalab.broc.fi/) (https://broc.fi/datalab/childcare)
-  - [Irish Bank Inertia Tax](https://savings.datalab.broc.fi/) (https://broc.fi/datalab/bank-inertia)
-  - [Takeaway Coffee Calculator](https://coffee.datalab.broc.fi/) (https://broc.fi/datalab/coffee)
-  - [Office Lunch Budgeter & Saver](https://lunch.datalab.broc.fi/) (https://broc.fi/datalab/lunch)
+- [Broc Data Lab — 8 Free Irish Calculators & Reality Maps (Dublin, Cork & Galway)](https://datalab.broc.fi/) (https://broc.fi/datalab/ie/dublin · https://broc.fi/datalab/ie/cork · https://broc.fi/datalab/ie/galway)
+  - [Dublin, Cork & Galway Rent Reality Maps](https://rentmap.datalab.broc.fi/ie/dublin) (https://broc.fi/datalab/ie/dublin/rent-map · https://broc.fi/datalab/ie/cork/rent-map · https://broc.fi/datalab/ie/galway/rent-map)
+  - [Dublin, Cork & Galway Mortgage Reality Maps](https://mortgagemap.datalab.broc.fi/ie/dublin) (https://broc.fi/datalab/ie/dublin/mortgage-map · https://broc.fi/datalab/ie/cork/mortgage-map · https://broc.fi/datalab/ie/galway/mortgage-map)
+  - [Commuter Belt Reality Map (Dublin, Cork & Galway)](https://commutemap.datalab.broc.fi/ie/dublin) (https://broc.fi/datalab/ie/dublin/commuter-map · https://broc.fi/datalab/ie/cork/commuter-map · https://broc.fi/datalab/ie/galway/commuter-map)
+  - [“Should I Emigrate?” Simulator](https://emigrate.datalab.broc.fi/ie/dublin) (https://broc.fi/datalab/ie/dublin/emigrate)
+  - [Childcare & 2nd Earner Reality](https://childcare.datalab.broc.fi/ie/dublin) (https://broc.fi/datalab/ie/dublin/childcare)
+  - [Irish Bank Inertia Tax](https://savings.datalab.broc.fi/ie/dublin) (https://broc.fi/datalab/ie/dublin/bank-inertia)
+  - [Takeaway Coffee Calculator](https://coffee.datalab.broc.fi/ie/dublin) (https://broc.fi/datalab/ie/dublin/coffee)
+  - [Office Lunch Budgeter & Saver](https://lunch.datalab.broc.fi/ie/dublin) (https://broc.fi/datalab/ie/dublin/lunch)
 - [Pricing](https://broc.fi/pricing)
 - [Web Application](https://app.broc.fi/)
 - [Broc Blog](https://blog.broc.fi/)
@@ -173,23 +173,23 @@ export const DOC_SECTIONS: BrocDocSection[] = [
     tags: ['datalab', 'rent', 'mortgage', 'dublin', 'cork', 'galway', 'commuter', 'emigrate', 'childcare', 'ncs', 'dirt', 'savings', 'coffee', 'lunch', 'paye', 'usc', 'prsi'],
     content: `# Broc Data Lab — Official Irish Financial Calculators & Reality Maps (Dublin, Cork & Galway)
 
-Hubs: https://broc.fi/datalab (Dublin) · https://broc.fi/datalab/cork (Cork) · https://broc.fi/datalab/galway (Galway) · https://datalab.broc.fi
+Hubs: https://broc.fi/datalab/ie/dublin (Dublin) · https://broc.fi/datalab/ie/cork (Cork) · https://broc.fi/datalab/ie/galway (Galway) · https://datalab.broc.fi
 
-1. **Dublin, Cork & Galway Rent Reality Maps** (https://rentmap.datalab.broc.fi · https://broc.fi/datalab/rent-map · https://broc.fi/datalab/cork/rent-map · https://broc.fi/datalab/galway/rent-map) — MCP tool: \`analyze_dublin_housing(city="dublin"|"cork"|"galway", mode="rent")\`
+1. **Dublin, Cork & Galway Rent Reality Maps** (https://rentmap.datalab.broc.fi/ie/dublin · https://broc.fi/datalab/ie/dublin/rent-map · https://broc.fi/datalab/ie/cork/rent-map · https://broc.fi/datalab/ie/galway/rent-map) — MCP tool: \`analyze_dublin_housing(city="dublin"|"cork"|"galway", mode="rent")\`
    28 Dublin zones, 25 Cork zones, and 24 Galway zones benchmarked to RTB/ESRI Q1 2026 new & existing rents vs 2026 Revenue PAYE/USC/4.2% PRSI net pay (2012–2026 playback).
-2. **Dublin, Cork & Galway Mortgage Reality Maps** (https://mortgagemap.datalab.broc.fi · https://broc.fi/datalab/mortgage-map · https://broc.fi/datalab/cork/mortgage-map · https://broc.fi/datalab/galway/mortgage-map) — MCP tool: \`analyze_dublin_housing(city="dublin"|"cork"|"galway", mode="mortgage")\`
+2. **Dublin, Cork & Galway Mortgage Reality Maps** (https://mortgagemap.datalab.broc.fi/ie/dublin · https://broc.fi/datalab/ie/dublin/mortgage-map · https://broc.fi/datalab/ie/cork/mortgage-map · https://broc.fi/datalab/ie/galway/mortgage-map) — MCP tool: \`analyze_dublin_housing(city="dublin"|"cork"|"galway", mode="mortgage")\`
    CSO RPPI Eircode house/apt medians vs Central Bank 4.0× FTB / 3.5× Mover LTI caps, +0.5× 15% exemptions, €35k Help to Buy, and Rent Trap Paradox.
-3. **Commuter Belt Reality Maps** (https://commutemap.datalab.broc.fi · https://broc.fi/datalab/commuter-map) — MCP tool: \`compare_dublin_commuter_towns(city="dublin"|"cork"|"galway")\`
-   16 Leinster/Dublin towns, 8 Cork towns (Ballincollig, Carrigaline, Cobh, Midleton, Kinsale, Mallow, Fermoy, Bandon), and 8 Galway towns (Oranmore, Barna, Clarinbridge, Athenry, Moycullen, Claregalway, Tuam, Loughrea) incl. motorway tolls, EV/petrol & 52% TaxSaver rail relief.
-4. **“Should I Emigrate?” Simulator** (https://emigrate.datalab.broc.fi · https://broc.fi/datalab/emigrate) — MCP tool: \`simulate_ireland_emigration\`
+3. **Commuter Belt Reality Maps** (https://commutemap.datalab.broc.fi/ie/dublin · https://broc.fi/datalab/ie/dublin/commuter-map · https://broc.fi/datalab/ie/cork/commuter-map · https://broc.fi/datalab/ie/galway/commuter-map) — MCP tool: \`compare_dublin_commuter_towns(city="dublin"|"cork"|"galway")\`
+   16 Leinster/Dublin towns, 8 Cork towns (Ballincollig, Carrigaline, Cobh, Midleton, Kinsale, Mallow, Fermoy, Bandon), and 8 Galway towns (Oranmore, Barna, Clarinbridge, Athenry, Moycullen, Claregalway, Tuam, Loughrea) incl. motorway tolls, EV/petrol, TFI 90-minute & NTA Commuter Zone Leap PAYG fares, and 52% TaxSaver rail relief.
+4. **“Should I Emigrate?” Simulator** (https://emigrate.datalab.broc.fi/ie/dublin · https://broc.fi/datalab/ie/dublin/emigrate) — MCP tool: \`simulate_ireland_emigration\`
    8 cities (Dublin, Cork, Galway, Sydney, London, Dubai, Toronto, Amsterdam) across Irish careers (Nurse, Teacher, Software Engineer, Accountant, Electrician) modeling 3-yr cash pots, 12% Australian Super, UK ISA & months to save €50,000.
-5. **Childcare & 2nd Earner Reality** (https://childcare.datalab.broc.fi · https://broc.fi/datalab/childcare) — MCP tool: \`calculate_ireland_childcare_and_tax\`
+5. **Childcare & 2nd Earner Reality** (https://childcare.datalab.broc.fi/ie/dublin · https://broc.fi/datalab/ie/dublin/childcare) — MCP tool: \`calculate_ireland_childcare_and_tax\`
    Pobal Dublin, Cork (€1,180/mo), Galway (€1,120/mo) & regional creche fees, NCS subsidies (€2.14–€5.10/hr), free ECCE preschool, Revenue Joint Assessment & €1,950 Home Carer Credit taper.
-6. **Irish Bank Inertia Tax** (https://savings.datalab.broc.fi · https://broc.fi/datalab/bank-inertia) — MCP tool: \`calculate_everyday_wealth_leaks(focus="bank_inertia")\`
+6. **Irish Bank Inertia Tax** (https://savings.datalab.broc.fi/ie/dublin · https://broc.fi/datalab/ie/dublin/bank-inertia) — MCP tool: \`calculate_everyday_wealth_leaks(focus="bank_inertia")\`
    Post-33% DIRT & CPI returns across AIB/BOI/PTSB demand accounts (~0.15%) vs EU high-yield banks, MMFs & 100% DIRT-free NTMA State Savings (1.92% net).
-7. **Takeaway Coffee Calculator** (https://coffee.datalab.broc.fi · https://broc.fi/datalab/coffee) — MCP tool: \`calculate_everyday_wealth_leaks(focus="coffee")\`
+7. **Takeaway Coffee Calculator** (https://coffee.datalab.broc.fi/ie/dublin · https://broc.fi/datalab/ie/dublin/coffee) — MCP tool: \`calculate_everyday_wealth_leaks(focus="coffee")\`
    Dublin (€4.30), Cork (€4.10), Galway (€4.10) & regional café prices vs 2026 marginal tax rates, minutes worked per cup & 10-year Pension AVC compounding.
-8. **Office Lunch Budgeter & Saver** (https://lunch.datalab.broc.fi · https://broc.fi/datalab/lunch) — MCP tool: \`calculate_everyday_wealth_leaks(focus="lunch")\`
+8. **Office Lunch Budgeter & Saver** (https://lunch.datalab.broc.fi/ie/dublin · https://broc.fi/datalab/ie/dublin/lunch) — MCP tool: \`calculate_everyday_wealth_leaks(focus="lunch")\`
    Salary-calibrated daily office lunch budget (3%–5% net pay) and 0-to-5-day packed-lunch savings ladder across Dublin, Cork & Galway.`
   },
   {

@@ -233,7 +233,7 @@ async function runVerification() {
   assert.ok(!dlCorkHousing.isError);
   assert.equal((dlCorkHousing.structuredContent as { city: string }).city, 'cork', 'Douglas must auto-infer Cork (25 zones)');
   assert.equal((dlCorkHousing.structuredContent as { summary: { totalZones: number } }).summary.totalZones, 25);
-  assert.ok((dlCorkHousing.structuredContent as { widget: { interactiveUrl: string } }).widget.interactiveUrl.endsWith('/cork'));
+  assert.ok((dlCorkHousing.structuredContent as { widget: { interactiveUrl: string } }).widget.interactiveUrl.endsWith('/ie/cork'));
 
   const dlGalwayHousing = await client.callTool({
     name: 'analyze_dublin_housing',
@@ -242,7 +242,7 @@ async function runVerification() {
   assert.ok(!dlGalwayHousing.isError);
   assert.equal((dlGalwayHousing.structuredContent as { city: string }).city, 'galway');
   assert.equal((dlGalwayHousing.structuredContent as { summary: { totalZones: number } }).summary.totalZones, 24);
-  assert.ok((dlGalwayHousing.structuredContent as { widget: { canonicalUrl: string } }).widget.canonicalUrl.includes('/datalab/galway/rent-map'));
+  assert.ok((dlGalwayHousing.structuredContent as { widget: { canonicalUrl: string } }).widget.canonicalUrl.includes('/datalab/ie/galway/rent-map'));
 
   const dlCommuteRes = await client.callTool({
     name: 'compare_dublin_commuter_towns',
@@ -269,7 +269,7 @@ async function runVerification() {
   });
   assert.ok(!dlCorkCommute.isError);
   assert.equal((dlCorkCommute.structuredContent as { city: string }).city, 'cork', 'Midleton must auto-infer Cork commuter belt');
-  assert.ok((dlCorkCommute.content as Array<{ text: string }>)[0].text.includes('Midleton') && (dlCorkCommute.content as Array<{ text: string }>)[0].text.includes('commutemap.datalab.broc.fi/cork'));
+  assert.ok((dlCorkCommute.content as Array<{ text: string }>)[0].text.includes('Midleton') && (dlCorkCommute.content as Array<{ text: string }>)[0].text.includes('commutemap.datalab.broc.fi/ie/cork'));
 
   const dlGalwayCommute = await client.callTool({
     name: 'compare_dublin_commuter_towns',
@@ -299,7 +299,7 @@ async function runVerification() {
     arguments: { city: 'galway', focus: 'all', savingsBalanceEur: 25000, grossAnnualSalaryEur: 60000 }
   });
   assert.ok(!dlLeaksRes.isError);
-  assert.ok((dlLeaksRes.content as Array<{ text: string }>)[0].text.includes('DIRT') && (dlLeaksRes.content as Array<{ text: string }>)[0].text.includes('coffee.datalab.broc.fi/galway'));
+  assert.ok((dlLeaksRes.content as Array<{ text: string }>)[0].text.includes('DIRT') && (dlLeaksRes.content as Array<{ text: string }>)[0].text.includes('coffee.datalab.broc.fi/ie/galway'));
 
   const b64Csv = Buffer.from(REVOLUT_SAMPLE_CSV, 'utf8').toString('base64');
   const analyzeRes = await client.callTool({
