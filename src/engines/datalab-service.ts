@@ -496,7 +496,7 @@ export function analyzeDublinHousing(input: AnalyzeDublinHousingInput = {}) {
       rentSharePct,
       leftAfterRent: tax.netMonthly - monthlyRent,
       safeGrossForRent,
-      rentStatus: rentSharePct < 30 ? 'Affordable (<30%)' : rentSharePct < 40 ? 'Stretched (30–40%)' : rentSharePct <= 55 ? 'Rent-Trapped (40–55%)' : 'Unaffordable (>55%)',
+      rentStatus: rentSharePct < 30 ? '<30% of net' : rentSharePct < 40 ? '30–40% of net' : rentSharePct <= 55 ? '40–55% of net' : '>55% of net',
       propertyPrice,
       monthlyMortgage,
       mortgageNetSharePct,
