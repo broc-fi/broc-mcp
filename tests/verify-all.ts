@@ -250,6 +250,18 @@ async function runVerification() {
   });
   assert.ok(!dlCommuteRes.isError);
   assert.ok((dlCommuteRes.content as Array<{ text: string }>)[0].text.includes('Maynooth'));
+  const maynoothFocus = (dlCommuteRes.structuredContent as { focus: { monthlyCommuteCash: number; transitFareLabel: string } }).focus;
+  assert.equal(maynoothFocus.monthlyCommuteCash, 46, '3d/wk Maynooth should use €2.00 TFI 90-Min Leap PAYG (€46/mo vs €78/mo TaxSaver)');
+  assert.ok(maynoothFocus.transitFareLabel.includes('TFI 90-Min'), 'Maynooth fare label should report TFI 90-Min');
+
+  const dlCommuteDrogheda = await client.callTool({
+    name: 'compare_dublin_commuter_towns',
+    arguments: { officeDaysPerWeek: 5, commuteMode: 'public_taxsaver', focusTown: 'Drogheda' }
+  });
+  assert.ok(!dlCommuteDrogheda.isError);
+  const droghedaFocus = (dlCommuteDrogheda.structuredContent as { focus: { monthlyCommuteCash: number; transitFareLabel: string } }).focus;
+  assert.equal(droghedaFocus.monthlyCommuteCash, 106, '5d/wk Drogheda should pick 52% TaxSaver (€106/mo) over €12/day Zone 3 PAYG');
+  assert.ok(droghedaFocus.transitFareLabel.includes('TaxSaver'), '5d/wk Drogheda should label TaxSaver Pass');
 
   const dlCorkCommute = await client.callTool({
     name: 'compare_dublin_commuter_towns',
