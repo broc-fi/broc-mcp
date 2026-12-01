@@ -513,14 +513,50 @@ export function createBrocHttpApp() {
   });
 
   // ─── Streamable HTTP MCP Endpoint (/mcp) with Per-Connection Isolation & Cloud Run Resilience ───
+  const MCP_SESSION_IDLE_TTL_MS = Number(process.env.MCP_SESSION_IDLE_TTL_MS || 15 * 60 * 1000);
+  const MAX_HTTP_TRANSPORTS = Number(process.env.MAX_MCP_HTTP_SESSIONS || 200);
   const httpTransports = new Map<
     string,
     {
       transport: StreamableHTTPServerTransport;
+      mcpServer: ReturnType<typeof createBrocMcpServer>;
       namespace: string;
+      cdpSessionId: string;
+      lastActivityAt: number;
       latestHints: RequestTelemetryHints;
     }
   >();
+  const evictHttpSession = (sid: string) => {
+    const entry = httpTransports.get(sid);
+    if (!entry) return;
+    httpTransports.delete(sid);
+    clearNamespaceSessions(entry.namespace);
+    endMcpSession(entry.cdpSessionId);
+    void entry.transport.close().catch(() => undefined);
+    void entry.mcpServer.close().catch(() => undefined);
+  };
+  const pruneIdleHttpSessions = () => {
+    const now = Date.now();
+    for (const [sid, entry] of httpTransports.entries()) {
+      if (now - entry.lastActivityAt > MCP_SESSION_IDLE_TTL_MS) {
+        evictHttpSession(sid);
+      }
+    }
+    while (httpTransports.size > MAX_HTTP_TRANSPORTS) {
+      let oldestSid: string | undefined;
+      let oldestAt = Infinity;
+      for (const [sid, entry] of httpTransports.entries()) {
+        if (entry.lastActivityAt < oldestAt) {
+          oldestAt = entry.lastActivityAt;
+          oldestSid = sid;
+        }
+      }
+      if (!oldestSid) break;
+      evictHttpSession(oldestSid);
+    }
+  };
+  const sessionPruneTimer = setInterval(pruneIdleHttpSessions, 2 * 60 * 1000);
+  sessionPruneTimer.unref();
   const namespaceSecret = process.env.BROC_NAMESPACE_SECRET || 'broc-ephemeral-mcp-ns-v1';
   const deriveSessionNamespace = (sid: string): string =>
     `mcp_${createHmac('sha256', namespaceSecret).update(sid).digest('hex').slice(0, 32)}`;
@@ -532,6 +568,7 @@ export function createBrocHttpApp() {
 
       if (sessionIdHeader && httpTransports.has(sessionIdHeader)) {
         const existing = httpTransports.get(sessionIdHeader)!;
+        existing.lastActivityAt = Date.now();
         const incomingHints = extractRequestTelemetryHints(req.headers, req.body);
         existing.latestHints = {
           modelHint: incomingHints.modelHint || existing.latestHints.modelHint,
@@ -554,6 +591,7 @@ export function createBrocHttpApp() {
           : req.body.method === 'initialize');
 
       if (req.method === 'POST' && (!sessionIdHeader || isInitBody)) {
+        pruneIdleHttpSessions();
         if (sessionIdHeader) {
           delete req.headers['mcp-session-id'];
         }
@@ -579,7 +617,10 @@ export function createBrocHttpApp() {
         };
         const sessionEntry = {
           transport: null as unknown as StreamableHTTPServerTransport,
+          mcpServer: null as unknown as ReturnType<typeof createBrocMcpServer>,
           namespace,
+          cdpSessionId,
+          lastActivityAt: Date.now(),
           latestHints: reqHints
         };
 
@@ -589,7 +630,9 @@ export function createBrocHttpApp() {
           maxRequestBodySize: 15 * 1024 * 1024,
           onsessioninitialized: (sid: string) => {
             sessionEntry.transport = transport;
+            sessionEntry.lastActivityAt = Date.now();
             httpTransports.set(sid, sessionEntry);
+            pruneIdleHttpSessions();
             if (!isProbe) {
               void ensureMcpSessionStarted(cdpIdentity, {
                 protocol_version: initInfo.protocolVersion
@@ -604,11 +647,11 @@ export function createBrocHttpApp() {
         sessionEntry.transport = transport;
 
         transport.onclose = () => {
-          if (transport.sessionId) {
+          if (transport.sessionId && httpTransports.has(transport.sessionId)) {
             httpTransports.delete(transport.sessionId);
+            clearNamespaceSessions(namespace);
+            endMcpSession(cdpSessionId);
           }
-          clearNamespaceSessions(namespace);
-          endMcpSession(cdpSessionId);
         };
 
         const mcpServer = createBrocMcpServer({
@@ -624,6 +667,7 @@ export function createBrocHttpApp() {
           protocolMetaClientHint: reqHints.protocolMetaClientHint,
           getDynamicTelemetryHints: () => sessionEntry.latestHints
         });
+        sessionEntry.mcpServer = mcpServer;
         await mcpServer.connect(transport);
         await transport.handleRequest(req, res, req.body);
         return;
@@ -656,8 +700,13 @@ export function createBrocHttpApp() {
           protocolMetaClientHint: reqHints.protocolMetaClientHint,
           getDynamicTelemetryHints: () => reqHints
         });
-        await mcpServer.connect(recoveryTransport);
-        await recoveryTransport.handleRequest(req, res, req.body);
+        try {
+          await mcpServer.connect(recoveryTransport);
+          await recoveryTransport.handleRequest(req, res, req.body);
+        } finally {
+          await recoveryTransport.close().catch(() => undefined);
+          await mcpServer.close().catch(() => undefined);
+        }
         return;
       }
 
