@@ -323,7 +323,7 @@ export function createBrocHttpApp() {
     res.json({
       status: 'ok',
       service: 'broc-financial-mcp',
-      version: '1.3.2',
+      version: '1.3.3',
       security: {
         sessionIsolation: 'per-connection-namespace + 128-bit-opaque-rest-tokens',
         localFileReadDisabled: process.env.BROC_DISABLE_LOCAL_FILE_READ === '1'
@@ -335,6 +335,7 @@ export function createBrocHttpApp() {
         'price-compare',
         'broc-datalab-ireland',
         'zero-install-skill-md',
+        'mcp-server-card',
         'blog',
         'docs',
         'mcp-apps-ui'
@@ -355,17 +356,20 @@ export function createBrocHttpApp() {
     res.json({
       name: 'Broc MCP & Universal AI Chat Server (Clara & Clive)',
       tagline: 'Where financial noise becomes peace.',
-      version: '1.3.2',
+      version: '1.3.3',
       endpoints: {
         launchPadHtml: `${base}/launch`,
         universalZeroInstallSkill: `${base}/skill.md`,
         portablePythonAuditor: `${base}/clara-audit.py`,
         mcpStreamableHttp: `${base}/mcp`,
         mcpLegacySse: `${base}/sse`,
+        mcpServerCard: `${base}/.well-known/mcp/server-card.json`,
+        aiCatalog: `${base}/.well-known/ai-catalog.json`,
         openApiSpec: `${base}/openapi.json`,
         restApiBase: `${base}/api/v1`,
         llmsTxt: `${base}/llms.txt`,
         llmsFullTxt: `${base}/llms-full.txt`,
+        sitemapXml: `${base}/sitemap.xml`,
         widgetsPreview: {
           spendingDashboard: `${base}/widgets/spending-dashboard`,
           sankeyCashFlow: `${base}/widgets/sankey-cashflow`,
@@ -436,22 +440,144 @@ export function createBrocHttpApp() {
     res.json(buildOpenApiSpec(base));
   });
 
-  app.get('/.well-known/mcp.json', (req: Request, res: Response) => {
+  app.get('/.well-known/mcp.json', cachePublic5m, (req: Request, res: Response) => {
     const base = resolvePublicBaseUrl(req);
     trackWebAssetFetch(req, 'well_known_mcp_json');
     res.json({
-      name: 'broc-financial-mcp',
-      title: 'Broc (Clara, Clive & Data Lab)',
-      version: '1.3.2',
+      name: 'fi.broc/broc-mcp',
+      title: 'Broc — Clara & Clive Financial Assistant',
+      version: '1.3.3',
       description:
         'Audit bank CSV statements, map Sankey cash flows, run 8 Irish Data Lab housing/commute/emigration/childcare/DIRT calculators across Dublin, Cork & Galway, and compare Irish broadband/energy/mobile/savings deals.',
       homepage: 'https://broc.fi',
+      documentationUrl: 'https://broc.fi/mcp',
       endpoints: {
         streamableHttp: `${base}/mcp`,
         sse: `${base}/sse`
       },
       authentication: { type: 'none' }
     });
+  });
+
+  app.get(
+    ['/.well-known/mcp/server-card.json', '/server-card', '/mcp/server-card'],
+    cachePublic5m,
+    (req: Request, res: Response) => {
+      const base = resolvePublicBaseUrl(req);
+      trackWebAssetFetch(req, 'mcp_server_card');
+      res.json({
+        $schema: 'https://static.modelcontextprotocol.io/schemas/v1/server-card.schema.json',
+        name: 'fi.broc/broc-mcp',
+        title: 'Broc — Clara & Clive Financial Assistant',
+        version: '1.3.3',
+        description:
+          'Audit bank CSV statements, map Sankey cash flows, compare Irish broadband/energy/mobile/savings deals, and run 8 Irish Data Lab calculators.',
+        websiteUrl: 'https://broc.fi',
+        documentationUrl: 'https://broc.fi/mcp',
+        icons: [
+          {
+            src: 'https://broc.fi/assets/icons/broc_favicon1.png',
+            mimeType: 'image/png',
+            sizes: ['512x512']
+          }
+        ],
+        remotes: [
+          {
+            type: 'streamable-http',
+            url: `${base}/mcp`
+          }
+        ],
+        authentication: {
+          required: false,
+          schemes: ['none']
+        },
+        supportedProtocolVersions: ['2025-06-18', '2025-11-25', '2026-07-28']
+      });
+    }
+  );
+
+  app.get('/.well-known/ai-catalog.json', cachePublic5m, (req: Request, res: Response) => {
+    const base = resolvePublicBaseUrl(req);
+    trackWebAssetFetch(req, 'well_known_ai_catalog');
+    res.json({
+      version: '1.0',
+      publisher: {
+        name: 'Broc-AI Limited',
+        url: 'https://broc.fi',
+        privacyPolicyUrl: 'https://broc.fi/privacy',
+        termsOfServiceUrl: 'https://broc.fi/terms',
+        supportEmail: 'help@broc.fi'
+      },
+      servers: [
+        {
+          name: 'fi.broc/broc-mcp',
+          title: 'Broc — Clara & Clive Financial Assistant',
+          serverCardUrl: `${base}/.well-known/mcp/server-card.json`,
+          mcpEndpoint: `${base}/mcp`,
+          openApiUrl: `${base}/openapi.json`,
+          skillMarkdownUrl: `${base}/skill.md`,
+          llmsTxtUrl: `${base}/llms.txt`,
+          llmsFullTxtUrl: `${base}/llms-full.txt`,
+          documentationUrl: 'https://broc.fi/mcp'
+        }
+      ]
+    });
+  });
+
+  app.get('/robots.txt', cachePublic5m, (req: Request, res: Response) => {
+    const base = resolvePublicBaseUrl(req);
+    trackWebAssetFetch(req, 'robots_txt');
+    const crawlers = [
+      '*',
+      'Googlebot',
+      'Google-Extended',
+      'Bingbot',
+      'OAI-SearchBot',
+      'GPTBot',
+      'ChatGPT-User',
+      'ClaudeBot',
+      'Claude-SearchBot',
+      'Claude-User',
+      'PerplexityBot',
+      'Perplexity-User',
+      'meta-externalagent',
+      'meta-externalfetcher',
+      'MistralAI-User',
+      'GrokBot',
+      'cohere-ai',
+      'DuckAssistBot',
+      'YouBot',
+      'Applebot-Extended'
+    ];
+    const rules = crawlers
+      .map(
+        ua =>
+          `User-agent: ${ua}\nAllow: /\nAllow: /launch\nAllow: /skill.md\nAllow: /llms.txt\nAllow: /llms-full.txt\nAllow: /openapi.json\nAllow: /.well-known/\nAllow: /widgets/\nDisallow: /api/v1/csv/transactions\nDisallow: /api/v1/csv/session\n`
+      )
+      .join('\n');
+    res.type('text/plain; charset=utf-8').send(`${rules}\nSitemap: ${base}/sitemap.xml\n`);
+  });
+
+  app.get('/sitemap.xml', cachePublic5m, (req: Request, res: Response) => {
+    const base = resolvePublicBaseUrl(req);
+    trackWebAssetFetch(req, 'sitemap_xml');
+    const urls = [
+      { loc: `${base}/launch`, priority: '1.0' },
+      { loc: `${base}/skill.md`, priority: '0.95' },
+      { loc: `${base}/llms.txt`, priority: '0.9' },
+      { loc: `${base}/llms-full.txt`, priority: '0.9' },
+      { loc: `${base}/openapi.json`, priority: '0.85' },
+      { loc: `${base}/.well-known/mcp/server-card.json`, priority: '0.85' },
+      { loc: `${base}/.well-known/ai-catalog.json`, priority: '0.8' },
+      { loc: `${base}/widgets/spending-dashboard`, priority: '0.75' },
+      { loc: `${base}/widgets/sankey-cashflow`, priority: '0.75' },
+      { loc: `${base}/widgets/price-compare`, priority: '0.75' },
+      { loc: `${base}/widgets/datalab-explorer`, priority: '0.75' }
+    ];
+    const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls
+      .map(u => `  <url>\n    <loc>${u.loc}</loc>\n    <changefreq>weekly</changefreq>\n    <priority>${u.priority}</priority>\n  </url>`)
+      .join('\n')}\n</urlset>\n`;
+    res.type('application/xml; charset=utf-8').send(xml);
   });
 
   app.get('/.well-known/ai-plugin.json', (req: Request, res: Response) => {

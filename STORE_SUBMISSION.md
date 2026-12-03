@@ -1,9 +1,13 @@
 # Plugin & Connector Store Submission Kit (`Broc — Clara & Clive`)
 
-Use this step-by-step kit to publish Broc into the **three main AI directories**:
-1. **OpenAI Unified Plugin Directory** (puts `@broc` in ChatGPT's left-sidebar **Plugins** tab & Codex)
-2. **Anthropic Claude Connectors Directory** (puts **Broc** in `claude.ai`, Claude Desktop, iOS/Android & Claude Code)
-3. **Official Open MCP Registry** (`registry.modelcontextprotocol.io` — auto-syndicates to GitHub Copilot, VS Code, Cursor, Goose, LibreChat, TypingMind & Open WebUI)
+Use this step-by-step kit to publish Broc across **every major AI chat & agent directory**:
+1. **OpenAI Unified Plugin Directory** (puts `@broc` in ChatGPT's **Apps / Plugins** tab & Codex — *Submitted / In Review*)
+2. **Anthropic Claude Connectors Directory** (puts **Broc** in `claude.ai`, Claude Desktop, iOS/Android & Claude Code — *Submitted / In Review*)
+3. **Official Open MCP Registry** (`registry.modelcontextprotocol.io` — *LIVE & Active as `fi.broc/broc-mcp`*)
+4. **Meta Muse Connector Platform** (`platform.muse.ai` — puts **Broc** in Meta's `muse.ai` agent & Muse Code — *Submitted / Pending Review*)
+5. **Google Gemini & Google Search Connected Apps** (`Google Connected Console` — puts **Broc** in consumer Gemini + Google Search AI Mode)
+6. **Microsoft 365 & Excel Copilot Connectors Gallery** (`Microsoft Partner Center` + Bing Webmaster / IndexNow for consumer Copilot)
+7. **Mistral Le Chat, Perplexity Projects, Quora Poe & MCP Aggregator Directories** (Glama, Smithery, PulseMCP)
 
 ---
 
@@ -83,6 +87,49 @@ Listing here has **no manual review wait** — once domain ownership of `broc.fi
    mcp-publisher validate server.json
    mcp-publisher publish
    ```
+
+---
+
+## Store 4 — Meta Muse Connector Platform (`https://platform.muse.ai`)
+
+1. Sign in at **https://platform.muse.ai** with a `@broc.fi` email.
+2. **Overview**:
+   - **Name**: `Broc (Clara & Clive)` · **Icon**: `assets/icon.png` (512×512 PNG, 50 KiB)
+   - **Financial Transactions / Payments**: Select **No** (strictly read-only informational CSV audits, Data Lab calculators & Irish tariff comparisons).
+3. **Technical Specs**:
+   - **Hosted MCP Server (Streamable HTTP)**: `https://mcp.broc.fi/mcp`
+   - **Documentation URL**: `https://broc.fi/mcp` (OpenAPI spec: `https://mcp.broc.fi/openapi.json`)
+   - **Authentication**: `None` (isolated 30-min ephemeral RAM tokens, zero disk writes).
+4. Complete Meta's post-submission **Business Verification** (Broc-AI Limited, Dublin) and **Data-Processing Questionnaire (DPQ)**.
+
+---
+
+## Store 5 — Google Gemini & Google Search Connected Apps (`Google Connected Console`)
+
+Google's **Connected Apps Platform** ships Remote MCP Servers + `text/html;profile=mcp-app` UI widgets to **both** the consumer **Gemini app** (`gemini.google.com`, Android, iOS) and **Google Search AI Mode**:
+1. Open the **Google Connected Console** with your Google Cloud / Workspace org account (`broc.fi`).
+2. Register a **Remote MCP Server + MCP App**:
+   - **Endpoint**: `https://mcp.broc.fi/mcp` (Streamable HTTP · Auth: `None`)
+   - **MCP Server Card**: `https://mcp.broc.fi/.well-known/mcp/server-card.json`
+   - **Tool Description Policy**: `src/mcp-server.ts` (v1.3.3+) is already hardened with objective verb-noun descriptions and zero imperative meta-prompting flags.
+   - **Privacy & Terms**: `https://broc.fi/privacy` · `https://broc.fi/terms`
+
+---
+
+## Store 6 — Microsoft 365 & Excel Copilot + Consumer Copilot (Bing IndexNow)
+
+1. **Work / Excel Copilot (`Microsoft Partner Center`)**:
+   - Submit `https://mcp.broc.fi/mcp` under the **Microsoft 365 & Copilot Federated MCP Connectors** program so Broc surfaces natively inside **M365 Copilot Chat** and **Excel Copilot**.
+2. **Consumer `copilot.microsoft.com` (Bing Grounding)**:
+   - Verify `broc.fi` and `mcp.broc.fi` in **Bing Webmaster Tools**, submit `https://broc.fi/sitemap.xml`, `https://blog.broc.fi/sitemap.xml`, and `https://mcp.broc.fi/sitemap.xml`, and enable **IndexNow** for instant indexing across Copilot, ChatGPT Search, and Duck.ai.
+
+---
+
+## Store 7 — Mistral Le Chat, Perplexity, Poe & Aggregator Directories
+
+1. **Mistral Le Chat (`chat.mistral.ai`)**: Users can add `https://mcp.broc.fi/mcp` today via **Connectors → + Add Connector → Custom MCP Connector**. For native inclusion in Le Chat's built-in directory, email Mistral Partnerships highlighting Broc's EU-hosted (`europe-west1`), GDPR-first architecture.
+2. **Perplexity (`perplexity.ai`)**: Publish public shareable **Perplexity Projects** (e.g., *Ireland 2026 Budget, Rent & Bill Switcher by Broc*) pre-configured with `https://mcp.broc.fi/skill.md` and `broc.fi/datasets/`.
+3. **Glama.ai, Smithery.ai & PulseMCP**: Make `https://github.com/broc-fi/broc-mcp` public (contains zero secrets) so automated repository security scanners upgrade `fi.broc/broc-mcp` to a verified **A+ trust tier**.
 
 ---
 

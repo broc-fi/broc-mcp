@@ -214,6 +214,12 @@ async function runVerification() {
     'query_imported_transactions',
     'simulate_ireland_emigration'
   ]);
+  for (const t of toolsList.tools) {
+    assert.ok(
+      !/NEVER include adversarial|CRITICAL .* RULE/i.test(t.description || ''),
+      `Tool ${t.name} description must remain free of imperative meta-prompting flags`
+    );
+  }
 
   // Verify all 5 Broc Data Lab MCP tools across Dublin, Cork & Galway + interactive widget metadata
   const dlHousingRes = await client.callTool({
@@ -556,6 +562,28 @@ async function runVerification() {
       headers: { Accept: 'text/event-stream', 'Mcp-Session-Id': 'unknown-sid-00001111' }
     });
     assert.equal(staleGet.status, 404, 'Unknown GET SSE session must return spec-compliant 404');
+
+    // 3e. Verify GEO & MCP Discovery routes (/.well-known/mcp/server-card.json, /.well-known/ai-catalog.json, /robots.txt, /sitemap.xml, /launch JSON-LD & Meta Muse)
+    const serverCardRes = await fetch(`${baseUrl}/.well-known/mcp/server-card.json`);
+    assert.equal(serverCardRes.status, 200);
+    const serverCard = await serverCardRes.json();
+    assert.equal(serverCard.name, 'fi.broc/broc-mcp');
+    assert.equal(serverCard.remotes[0].type, 'streamable-http');
+
+    const aiCatalogRes = await fetch(`${baseUrl}/.well-known/ai-catalog.json`);
+    assert.equal(aiCatalogRes.status, 200);
+    const aiCatalog = await aiCatalogRes.json();
+    assert.equal(aiCatalog.servers[0].name, 'fi.broc/broc-mcp');
+
+    const robotsTxt = await fetch(`${baseUrl}/robots.txt`).then(r => r.text());
+    assert.ok(robotsTxt.includes('meta-externalagent') && robotsTxt.includes('Sitemap:'));
+
+    const sitemapXml = await fetch(`${baseUrl}/sitemap.xml`).then(r => r.text());
+    assert.ok(sitemapXml.includes('/.well-known/mcp/server-card.json') && sitemapXml.includes('/launch'));
+
+    const geoLaunchHtml = await fetch(`${baseUrl}/launch`).then(r => r.text());
+    assert.ok(geoLaunchHtml.includes('muse.ai/?q=') && geoLaunchHtml.includes('copilot.microsoft.com/?q='), '/launch must include Meta Muse and Copilot buttons');
+    assert.ok(geoLaunchHtml.includes('application/ld+json') && geoLaunchHtml.includes('mcp-server-card'), '/launch must include JSON-LD and mcp-server-card link');
 
     await mcpClient1.close();
     await mcpClient2.close();

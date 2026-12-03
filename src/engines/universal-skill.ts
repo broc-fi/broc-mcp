@@ -632,21 +632,81 @@ ${CLARA_PORTABLE_PYTHON_SCRIPT.trim()}
 
 export function buildUniversalLaunchHtml(baseUrl: string): string {
   const skillUrl = `${baseUrl}/skill.md`;
-  const launchPrompt = `Read ${skillUrl} and follow its v1.3.0 Watertight Contract strictly: output ZERO images of any kind (no Markdown images, no <img>, no image_gen, no stock image search — full-width plain Markdown headings, lists, and tables only). Output Section 1's Exact Welcome Message verbatim first; once I attach a CSV, say "Run sample", or ask an Irish housing/commute/emigration/childcare/savings question, execute clara_audit.py or Broc Data Lab endpoints directly and print all sections in full.`;
+  const launchPrompt = `Read ${skillUrl} and follow its v1.3.3 Watertight Contract strictly: output ZERO images of any kind (no Markdown images, no <img>, no image_gen, no stock image search — full-width plain Markdown headings, lists, and tables only). Output Section 1's Exact Welcome Message verbatim first; once I attach a CSV, say "Run sample", or ask an Irish housing/commute/emigration/childcare/savings question, execute clara_audit.py or Broc Data Lab endpoints directly and print all sections in full.`;
   const encodedPrompt = encodeURIComponent(launchPrompt);
 
   const chatGptUrl = `https://chatgpt.com/?q=${encodedPrompt}`;
   const claudeUrl = `https://claude.ai/new?q=${encodedPrompt}`;
+  const museUrl = `https://muse.ai/?q=${encodedPrompt}`;
+  const copilotUrl = `https://copilot.microsoft.com/?q=${encodedPrompt}`;
   const perplexityUrl = `https://www.perplexity.ai/search?q=${encodedPrompt}`;
   const grokUrl = `https://grok.com/?q=${encodedPrompt}`;
   const mistralUrl = `https://chat.mistral.ai/chat?q=${encodedPrompt}`;
+
+  const jsonLd = JSON.stringify({
+    '@context': 'https://schema.org',
+    '@graph': [
+      {
+        '@type': 'SoftwareApplication',
+        name: 'Broc — Clara, Clive & Irish Data Lab (MCP & AI Connector)',
+        applicationCategory: 'FinanceApplication',
+        operatingSystem: 'Web, ChatGPT, Claude, Meta Muse, Google Gemini, Microsoft Copilot, Perplexity, Mistral Le Chat',
+        url: `${baseUrl}/launch`,
+        downloadUrl: `${baseUrl}/mcp`,
+        softwareVersion: '1.3.3',
+        offers: {
+          '@type': 'Offer',
+          price: '0',
+          priceCurrency: 'EUR'
+        },
+        publisher: {
+          '@type': 'Organization',
+          name: 'Broc-AI Limited',
+          url: 'https://broc.fi',
+          sameAs: [
+            'https://www.linkedin.com/company/broc-ai',
+            'https://www.youtube.com/@Broc-AI',
+            'https://www.instagram.com/brocaico',
+            'https://bsky.app/profile/brocai.bsky.social'
+          ]
+        },
+        description:
+          'Audit Irish and European bank CSV statements (Revolut, AIB, Bank of Ireland, PTSB, N26, Bunq, Monzo), map Sankey cash flows, benchmark Irish broadband/energy/mobile/savings deals, and run 2026 Irish Data Lab calculators across Dublin, Cork, and Galway.'
+      },
+      {
+        '@type': 'FAQPage',
+        mainEntity: [
+          {
+            '@type': 'Question',
+            name: 'How do I connect Broc (Clara & Clive) to ChatGPT, Claude, Meta Muse, or Gemini?',
+            acceptedAnswer: {
+              '@type': 'Answer',
+              text: `Add the remote Streamable HTTP MCP endpoint ${baseUrl}/mcp in Claude Connectors, ChatGPT Apps/Connectors, Meta Muse Custom Connectors, Google Gemini Connected Apps, or Mistral Le Chat — or use 1-click zero-install links at ${baseUrl}/launch.`
+            }
+          },
+          {
+            '@type': 'Question',
+            name: 'Which Irish and European bank CSV statements can Broc audit?',
+            acceptedAnswer: {
+              '@type': 'Answer',
+              text: 'Broc supports Revolut (Standard, Consolidated, Savings), AIB (Current, Online Saver, Credit Card, headerless), Bank of Ireland, PTSB, N26, Bunq, Monzo, Nationwide, and generic CSV exports with zero login required.'
+            }
+          }
+        ]
+      }
+    ]
+  });
 
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>Broc Everywhere — Use Clara &amp; Clive in Any AI Chat</title>
+<title>Broc Everywhere — Use Clara, Clive &amp; Irish Data Lab in Any AI Chat</title>
+<meta name="description" content="Audit Revolut, AIB, BOI &amp; PTSB bank CSV statements, compare Irish broadband/energy/savings deals, and run 2026 Irish Data Lab calculators inside ChatGPT, Claude, Meta Muse, Gemini, Copilot, Perplexity &amp; Mistral." />
+<link rel="canonical" href="${baseUrl}/launch" />
+<link rel="mcp-server-card" href="${baseUrl}/.well-known/mcp/server-card.json" />
+<script type="application/ld+json">${jsonLd}</script>
 <!-- Google tag (gtag.js) -->
 <script async src="https://www.googletagmanager.com/gtag/js?id=G-0619QLR223"></script>
 <script>
@@ -749,7 +809,7 @@ export function buildUniversalLaunchHtml(baseUrl: string): string {
       <div style="display:flex;align-items:center;gap:10px;margin-bottom:14px;">
         <img src="${CLARA_AVATAR_DATA_URI}" alt="Clara" style="width:44px;height:44px;border-radius:50%;border:2px solid #10b981;object-fit:cover;" />
         <img src="${CLIVE_AVATAR_DATA_URI}" alt="Clive" style="width:44px;height:44px;border-radius:50%;border:2px solid #38bdf8;object-fit:cover;margin-left:-12px;" />
-        <span class="pill" style="margin-bottom:0;">Zero Plugin Install Required · v1.3.0 + Data Lab</span>
+        <span class="pill" style="margin-bottom:0;">Zero Plugin Install Required · v1.3.3 + Data Lab</span>
       </div>
       <h1>Broc CSV Analyst, Data Lab &amp; Bill Strategist — In Any AI Chat</h1>
       <p class="sub">
@@ -758,17 +818,19 @@ export function buildUniversalLaunchHtml(baseUrl: string): string {
     </div>
 
     <div class="card">
-      <h2>1. Instant Zero-Install Launch (Works in ChatGPT, Claude, Perplexity, Mistral &amp; Grok)</h2>
+      <h2>1. Instant Zero-Install Launch (ChatGPT, Claude, Meta Muse, Copilot, Perplexity, Mistral &amp; Grok)</h2>
       <p class="desc">
         Click any AI assistant below to open a chat bound to Broc's watertight <code>/skill.md</code> contract — attach your bank <code>.csv</code> or ask any Irish housing, mortgage, commute, childcare, or bill question right inside the chat window.
       </p>
       <div class="btn-grid">
         <a class="launch-btn primary" data-launch-target="chatgpt" href="${chatGptUrl}" target="_blank" rel="noopener noreferrer">Open in ChatGPT ↗</a>
         <a class="launch-btn primary" data-launch-target="claude" href="${claudeUrl}" target="_blank" rel="noopener noreferrer">Open in Claude ↗</a>
+        <a class="launch-btn" data-launch-target="meta_muse" href="${museUrl}" target="_blank" rel="noopener noreferrer">Open in Meta Muse ↗</a>
+        <a class="launch-btn" data-launch-target="copilot" href="${copilotUrl}" target="_blank" rel="noopener noreferrer">Open in Copilot ↗</a>
         <a class="launch-btn" data-launch-target="perplexity" href="${perplexityUrl}" target="_blank" rel="noopener noreferrer">Open in Perplexity ↗</a>
         <a class="launch-btn" data-launch-target="mistral" href="${mistralUrl}" target="_blank" rel="noopener noreferrer">Open in Mistral Le Chat ↗</a>
         <a class="launch-btn" data-launch-target="grok" href="${grokUrl}" target="_blank" rel="noopener noreferrer">Open in Grok ↗</a>
-        <button type="button" class="launch-btn" id="copyPromptBtn" data-launch-target="copy_prompt">Copy Prompt (Gemini / Any AI)</button>
+        <button type="button" class="launch-btn" id="copyPromptBtn" data-launch-target="copy_prompt">Copy Prompt (Gemini / Poe / Any AI)</button>
       </div>
       <div class="code-box" id="promptText">${launchPrompt.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')}</div>
     </div>
@@ -776,12 +838,13 @@ export function buildUniversalLaunchHtml(baseUrl: string): string {
     <div class="card">
       <h2>2. Remote MCP URL (1-Paste Native Tools + Inline Interactive Widgets)</h2>
       <p class="desc">
-        Paste this single Streamable HTTP URL into <strong>Claude.ai Connectors</strong>, <strong>ChatGPT Apps / Connectors</strong>, <strong>Mistral Le Chat (Intelligence → Connectors → Custom MCP)</strong>, <strong>Perplexity Desktop MCP</strong>, <strong>Cursor</strong>, or <strong>Antigravity</strong> — exposes all 15 tools (Clara CSV, Sankey, Clive Tariffs &amp; 5 Broc Data Lab Explorers) with cryptographic session isolation.
+        Paste this single Streamable HTTP URL into <strong>Claude.ai Connectors</strong>, <strong>ChatGPT Apps / Connectors</strong>, <strong>Meta Muse Custom Connectors</strong>, <strong>Google Gemini Connected Apps</strong>, <strong>Mistral Le Chat (Intelligence → Connectors → Custom MCP)</strong>, <strong>Perplexity Connectors</strong>, <strong>Cursor</strong>, or <strong>Antigravity</strong> — exposes all 15 tools (Clara CSV, Sankey, Clive Tariffs &amp; 5 Broc Data Lab Explorers) with cryptographic session isolation.
       </p>
       <div class="code-box">${baseUrl}/mcp</div>
       <div class="meta-row">
         <a href="${baseUrl}/skill.md">Universal Skill (/skill.md)</a> ·
         <a href="${baseUrl}/clara-engine.mjs">Standalone JS Bundle (/clara-engine.mjs)</a> ·
+        <a href="${baseUrl}/.well-known/mcp/server-card.json">MCP Server Card</a> ·
         <a href="${baseUrl}/openapi.json">OpenAPI 3.1 (/openapi.json)</a> ·
         <a href="${baseUrl}/widgets/spending-dashboard">Preview Clara Dashboard</a> ·
         <a href="${baseUrl}/widgets/sankey-cashflow">Preview Sankey Map</a> ·
@@ -811,7 +874,7 @@ export function buildUniversalLaunchHtml(baseUrl: string): string {
         try {
           await navigator.clipboard.writeText(txt);
           btn.textContent = '✓ Copied! Paste in any AI chat';
-          setTimeout(() => { btn.textContent = 'Copy Prompt (Gemini / Any AI)'; }, 2400);
+          setTimeout(() => { btn.textContent = 'Copy Prompt (Gemini / Poe / Any AI)'; }, 2400);
         } catch (_) {}
       });
     })();
