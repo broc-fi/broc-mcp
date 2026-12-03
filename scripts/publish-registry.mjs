@@ -46,9 +46,14 @@ if (process.argv.includes('--init') || process.argv.includes('--print-public')) 
 
 const method = process.argv.includes('--dns') ? 'dns' : 'http';
 console.log(`Authenticating with Official MCP Registry via ${method.toUpperCase()} (${DOMAIN})...`);
-execFileSync('mcp-publisher', ['login', method, '-domain', DOMAIN, '-private-key', seedHex], {
-  stdio: 'inherit'
-});
+try {
+  execFileSync('mcp-publisher', ['login', method, '-domain', DOMAIN, '-private-key', seedHex], {
+    stdio: 'inherit'
+  });
+} catch {
+  console.error(`Error: mcp-publisher login (${method}) failed.`);
+  process.exit(1);
+}
 
 console.log('Validating server.json...');
 execFileSync('mcp-publisher', ['validate', 'server.json'], { stdio: 'inherit' });

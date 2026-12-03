@@ -580,6 +580,12 @@ export function createBrocHttpApp() {
     res.type('application/xml; charset=utf-8').send(xml);
   });
 
+  // IndexNow ownership verification key for instant Bing / Copilot / ChatGPT Search / Duck.ai indexing
+  const INDEXNOW_KEY = (process.env.BROC_INDEXNOW_KEY || 'b7c94e2f8a1d406cb53e92a7f108d4e6').trim();
+  app.get(`/${INDEXNOW_KEY}.txt`, cachePublic5m, (_req: Request, res: Response) => {
+    res.type('text/plain; charset=utf-8').send(INDEXNOW_KEY);
+  });
+
   app.get('/.well-known/ai-plugin.json', (req: Request, res: Response) => {
     const base = resolvePublicBaseUrl(req);
     trackWebAssetFetch(req, 'well_known_ai_plugin_json');

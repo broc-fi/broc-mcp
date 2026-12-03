@@ -1,0 +1,7 @@
+# Smithery configuration for Broc Remote Streamable HTTP MCP Server
+startCommand:
+  type: "http"
+configSchema:
+  type: "object"
+  properties: {}
+exampleConfig: {}

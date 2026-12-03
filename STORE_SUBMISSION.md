@@ -107,7 +107,7 @@ Listing here has **no manual review wait** — once domain ownership of `broc.fi
 ## Store 5 — Google Gemini & Google Search Connected Apps (`Google Connected Console`)
 
 Google's **Connected Apps Platform** ships Remote MCP Servers + `text/html;profile=mcp-app` UI widgets to **both** the consumer **Gemini app** (`gemini.google.com`, Android, iOS) and **Google Search AI Mode**:
-1. Open the **Google Connected Console** with your Google Cloud / Workspace org account (`broc.fi`).
+1. Open **https://developers.google.com/connected-apps** with your Google Cloud / Workspace org account (`broc.fi`) and enter the **Google Connected Console**.
 2. Register a **Remote MCP Server + MCP App**:
    - **Endpoint**: `https://mcp.broc.fi/mcp` (Streamable HTTP · Auth: `None`)
    - **MCP Server Card**: `https://mcp.broc.fi/.well-known/mcp/server-card.json`
@@ -119,17 +119,22 @@ Google's **Connected Apps Platform** ships Remote MCP Servers + `text/html;profi
 ## Store 6 — Microsoft 365 & Excel Copilot + Consumer Copilot (Bing IndexNow)
 
 1. **Work / Excel Copilot (`Microsoft Partner Center`)**:
-   - Submit `https://mcp.broc.fi/mcp` under the **Microsoft 365 & Copilot Federated MCP Connectors** program so Broc surfaces natively inside **M365 Copilot Chat** and **Excel Copilot**.
-2. **Consumer `copilot.microsoft.com` (Bing Grounding)**:
-   - Verify `broc.fi` and `mcp.broc.fi` in **Bing Webmaster Tools**, submit `https://broc.fi/sitemap.xml`, `https://blog.broc.fi/sitemap.xml`, and `https://mcp.broc.fi/sitemap.xml`, and enable **IndexNow** for instant indexing across Copilot, ChatGPT Search, and Duck.ai.
+   - Run `npm run pack:m365` to build **`dist/broc-m365-copilot.zip`** (contains `manifest.json` v1.19, `declarativeAgent.json` v1.8, `ai-plugin.json` v2.4 `RemoteMCPServer` pointing to `https://mcp.broc.fi/mcp`, `192x192` `color.png`, and `32x32` monochrome `outline.png`).
+   - Log into **https://partner.microsoft.com/dashboard** → **Microsoft 365 and Copilot** → **New Offer → Copilot Agent / Connector** and upload `dist/broc-m365-copilot.zip`.
+2. **Consumer `copilot.microsoft.com` (Bing Grounding + IndexNow)**:
+   - Public IndexNow verification key `b7c94e2f8a1d406cb53e92a7f108d4e6.txt` is served on both `https://broc.fi/b7c94e2f8a1d406cb53e92a7f108d4e6.txt` and `https://mcp.broc.fi/b7c94e2f8a1d406cb53e92a7f108d4e6.txt`.
+   - Run `npm run submit:indexnow` at any time to push every URL in `broc.fi/sitemap.xml` and `mcp.broc.fi/sitemap.xml` straight to `https://api.indexnow.org/IndexNow` (Bing, Copilot, ChatGPT Search, Duck.ai).
+   - Also claim `broc.fi` in **https://www.bing.com/webmasters** (1-click import from Google Search Console) and submit `https://broc.fi/sitemap.xml`, `https://blog.broc.fi/sitemap.xml`, and `https://mcp.broc.fi/sitemap.xml`.
 
 ---
 
 ## Store 7 — Mistral Le Chat, Perplexity, Poe & Aggregator Directories
 
-1. **Mistral Le Chat (`chat.mistral.ai`)**: Users can add `https://mcp.broc.fi/mcp` today via **Connectors → + Add Connector → Custom MCP Connector**. For native inclusion in Le Chat's built-in directory, email Mistral Partnerships highlighting Broc's EU-hosted (`europe-west1`), GDPR-first architecture.
-2. **Perplexity (`perplexity.ai`)**: Publish public shareable **Perplexity Projects** (e.g., *Ireland 2026 Budget, Rent & Bill Switcher by Broc*) pre-configured with `https://mcp.broc.fi/skill.md` and `broc.fi/datasets/`.
-3. **Glama.ai, Smithery.ai & PulseMCP**: Make `https://github.com/broc-fi/broc-mcp` public (contains zero secrets) so automated repository security scanners upgrade `fi.broc/broc-mcp` to a verified **A+ trust tier**.
+1. **Glama.ai (`https://glama.ai/mcp/servers`)**: `glama.json` (`"maintainers": ["ruhickson"]`), `Dockerfile`, and `LICENSE` are at the root of `broc-fi/broc-mcp` — click **Add Server** → `https://github.com/broc-fi/broc-mcp` and **Claim Server** with GitHub user `ruhickson` for an **A+ verified badge**.
+2. **Smithery.ai (`https://smithery.ai/new`)**: `smithery.yaml` (`type: "http"`) + SEP-2127 `/.well-known/mcp/server-card.json` are live — publish `https://mcp.broc.fi/mcp` (or connect GitHub repo `broc-fi/broc-mcp`).
+3. **PulseMCP (`https://www.pulsemcp.com/submit`)**: Submit `https://github.com/broc-fi/broc-mcp` + remote URL `https://mcp.broc.fi/mcp`.
+4. **Mistral Le Chat (`chat.mistral.ai`)**: Users can add `https://mcp.broc.fi/mcp` today via **Connectors → + Add Connector → Custom MCP Connector**. For native inclusion in Le Chat's built-in directory, email Mistral Partnerships highlighting Broc's EU-hosted (`europe-west1`), GDPR-first architecture.
+5. **Perplexity (`perplexity.ai`)**: Publish public shareable **Perplexity Projects** (e.g., *Ireland 2026 Budget, Rent & Bill Switcher by Broc*) pre-configured with `https://mcp.broc.fi/skill.md` and `broc.fi/datasets/`.
 
 ---
 

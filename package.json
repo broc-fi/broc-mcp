@@ -16,7 +16,9 @@
     "test": "npm run build && tsx tests/verify-all.ts",
     "verify:live": "node scripts/verify-live.mjs",
     "publish:registry": "node scripts/publish-registry.mjs",
-    "pack:plugin": "node scripts/pack-plugin.mjs"
+    "submit:indexnow": "node scripts/submit-indexnow.mjs",
+    "pack:plugin": "node scripts/pack-plugin.mjs",
+    "pack:m365": "node scripts/pack-m365-copilot.mjs"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",
