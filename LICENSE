@@ -1,0 +1,16 @@
+Broc Source-Available & MCP Connector License
+
+Copyright (c) 2026 Broc-AI Limited (Venture Hub, 136 Capel St, Dublin, D01 T2C9, Ireland).
+All rights reserved.
+
+1. Permitted Inspection & Connector Use
+Permission is granted, free of charge, to inspect, audit, and build this repository solely for:
+  (a) security verification, directory indexing, and automated quality/compliance scanning by Model Context Protocol (MCP) registries and AI platform reviewers; and
+  (b) connecting to or running the Broc MCP server and plugin (`@broc-fi/broc-mcp` / `https://mcp.broc.fi/mcp`) within AI chat clients, IDEs, and personal or internal organizational workflows.
+
+2. Commercial & Competitive Restrictions
+Without prior written permission from Broc-AI Limited (help@broc.fi), you may NOT copy, fork, modify, redistribute, sublicense, white-label, or incorporate any substantial portion of this source code, tariff catalog, or Data Lab dataset logic into any commercial product, competing personal-finance application, bill-comparison service, or third-party hosted service.
+
+3. Trademarks & Disclaimer
+"Broc", "Clara", "Clive", and associated logos and avatars are trademarks of Broc-AI Limited.
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED. ALL INSIGHTS AND CALCULATIONS ARE PROVIDED STRICTLY FOR INFORMATIONAL AND EDUCATIONAL PURPOSES AND DO NOT CONSTITUTE REGULATED FINANCIAL, INVESTMENT, OR TAX ADVICE.

@@ -39,7 +39,7 @@ const pluginManifest = {
   },
   homepage: 'https://broc.fi',
   repository: 'https://github.com/broc-fi/broc-mcp',
-  license: 'MIT',
+  license: 'SEE LICENSE IN LICENSE',
   keywords: [
     'finance',
     'budgeting',
