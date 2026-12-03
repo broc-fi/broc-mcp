@@ -15,6 +15,7 @@
     "dev:stdio": "tsx src/stdio.ts",
     "test": "npm run build && tsx tests/verify-all.ts",
     "verify:live": "node scripts/verify-live.mjs",
+    "publish:registry": "node scripts/publish-registry.mjs",
     "pack:plugin": "node scripts/pack-plugin.mjs"
   },
   "dependencies": {

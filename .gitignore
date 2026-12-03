@@ -3,4 +3,7 @@ dist/
 .DS_Store
 *.log
 .env
+.mcp-registry-private.key
+*.pem
+*.key
 
