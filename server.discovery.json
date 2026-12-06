@@ -1,0 +1,27 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "fi.broc/personal-finance-bank-csv-budget-ireland",
+  "title": "Broc — Personal Finance, Bank CSV, Budget & Savings (Clara & Clive)",
+  "description": "Audit bank CSVs, map Sankey cash flows, compare Irish bills & run 8 Broc Data Lab calculators.",
+  "version": "1.3.4",
+  "websiteUrl": "https://broc.fi",
+  "repository": {
+    "url": "https://github.com/broc-fi/broc-mcp",
+    "source": "github"
+  },
+  "icons": [
+    {
+      "src": "https://broc.fi/assets/icons/broc_favicon1.png",
+      "mimeType": "image/png",
+      "sizes": [
+        "512x512"
+      ]
+    }
+  ],
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://mcp.broc.fi/mcp"
+    }
+  ]
+}

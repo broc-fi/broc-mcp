@@ -1,6 +1,6 @@
 {
   "name": "broc",
-  "version": "1.3.3",
+  "version": "1.3.4",
   "description": "Broc AI Financial Assistant (Clara, Clive & Data Lab) — Multi-bank CSV statement analyzer, Sankey cash flow mapper, 8 Irish Data Lab calculators (Dublin, Cork & Galway), utility/broadband/savings price comparison, Broc Blog, and official platform docs.",
   "skills": "./skills",
   "mcp": "./.codex-mcp.json"

@@ -14,7 +14,7 @@ import { createHmac, randomBytes } from 'node:crypto';
  */
 
 const DEFAULT_CDP_BASE_URL = 'https://api-gateway-109256584979.europe-west1.run.app/v1/cdp';
-const SERVER_VERSION = '1.3.3';
+const SERVER_VERSION = '1.3.4';
 const REQUEST_TIMEOUT_MS = 3000;
 const MAX_TRACKED_SESSIONS = 2000;
 
@@ -159,7 +159,10 @@ const AUTOMATED_PROBE_PATTERNS = [
   /python-urllib/i,
   /libwww-perl/i,
   /scrapy/i,
-  /zgrab|censys|shodan|masscan|nmap/i
+  /zgrab|censys|shodan|masscan|nmap/i,
+  /^live-verifier/i,
+  /\bbroc-live-verifier\b/i,
+  /^broc-smoke/i
 ];
 
 const INTERACTIVE_AI_CLIENT_PATTERNS = [
@@ -464,7 +467,7 @@ export function ensureMcpSessionStarted(
   identity: McpAnalyticsIdentity,
   extraContext: Record<string, unknown> = {}
 ): Promise<boolean> {
-  if (!isCdpEnabled() || !identity.sessionId) {
+  if (!isCdpEnabled() || !identity.sessionId || isAutomatedProbe(identity.userAgent, identity.clientName)) {
     return Promise.resolve(false);
   }
 
@@ -524,6 +527,7 @@ export function trackMcpEvent(
 ): void {
   if (!isCdpEnabled()) return;
   if (!EVENT_NAME_PATTERN.test(eventName)) return;
+  if (isAutomatedProbe(identity.userAgent, identity.clientName)) return;
 
   const cleanProps = sanitizeCdpScalars(properties);
   const cleanCtx = buildContext(identity, extraContext);

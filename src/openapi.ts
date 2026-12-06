@@ -3,7 +3,7 @@ export function buildOpenApiSpec(serverBaseUrl: string) {
     openapi: '3.1.0',
     info: {
       title: 'Broc Financial Assistant API (Clara, Clive & Data Lab)',
-      version: '1.3.2',
+      version: '1.3.4',
       description:
         'Self-contained API for Broc (broc.fi — "Where financial noise becomes peace") powering ChatGPT Actions, Claude integrations, zero-install LLM web fetchers, and REST clients: Multi-Bank CSV Statement Analyzer (with native ChatGPT `openaiFileIdRefs` file attachment support), Sankey Cash Flow Mapper, Broc Data Lab (Dublin, Cork & Galway Rent, Mortgage, Commuter, Emigration, Childcare & 33% DIRT Calculators), Irish Price Comparison ("Help Me Shop"), Broc Blog, and Official Broc Documentation.'
     },

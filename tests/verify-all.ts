@@ -785,6 +785,43 @@ async function runVerification() {
       })
     });
 
+    // Verify POST /mcp accepts HTTP-only clients sending Accept: application/json or Accept: */* (never 406!)
+    for (const acceptHeader of ['application/json', '*/*']) {
+      const acceptCheck = await fetch(`${telemetryBase}/mcp`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: acceptHeader,
+          'User-Agent': 'broc-live-verifier/1.3.4'
+        },
+        body: JSON.stringify({
+          jsonrpc: '2.0',
+          id: 91,
+          method: 'initialize',
+          params: {
+            protocolVersion: '2025-03-26',
+            capabilities: {},
+            clientInfo: { name: 'live-verifier-accept-check', version: '1.0.0' }
+          }
+        })
+      });
+      assert.equal(
+        acceptCheck.status,
+        200,
+        `POST /mcp with Accept: ${acceptHeader} must return 200, got ${acceptCheck.status}`
+      );
+    }
+
+    // Verify live-verifier-* smoke tests execute tools cleanly while producing ZERO CDP events
+    const smokeClient = new Client({ name: 'live-verifier-1', version: '1.3.4' });
+    await smokeClient.connect(new StreamableHTTPClientTransport(new URL(`${telemetryBase}/mcp`)));
+    const smokeHousing = await smokeClient.callTool({
+      name: 'analyze_dublin_housing',
+      arguments: { city: 'galway', mode: 'rent', grossAnnualSalary: 55000 }
+    });
+    assert.ok(!smokeHousing.isError);
+    await smokeClient.close();
+
     // Trigger REST, asset, discovery & bot-filtered routes as well
     await fetch(`${telemetryBase}/api/v1/price-compare?q=broadband&spend=65`);
     await fetch(`${telemetryBase}/skill.md`);
@@ -810,8 +847,12 @@ async function runVerification() {
     // Verify bot/uptime probes were dropped and discovery manifests are separated from app_surface='mcp'
     const llmsEvents = trackEvents.filter(e => (e.body.properties as Record<string, unknown>).asset === 'llms_txt');
     const rootManifestEvents = trackEvents.filter(e => (e.body.properties as Record<string, unknown>).asset === 'root_manifest');
+    const liveVerifierEvents = capturedCdpCalls.filter(c =>
+      JSON.stringify(c.body).toLowerCase().includes('live-verifier')
+    );
     assert.equal(llmsEvents.length, 0, 'Googlebot /llms.txt fetch must be filtered out of CDP');
     assert.equal(rootManifestEvents.length, 0, 'BetterStack / fetch must be filtered out of CDP');
+    assert.equal(liveVerifierEvents.length, 0, 'live-verifier-* smoke tests must never pollute CDP sessions or events');
 
     const openApiEvents = trackEvents.filter(e => (e.body.properties as Record<string, unknown>).asset === 'openapi_json');
     assert.equal(openApiEvents.length, 1, 'Non-bot /openapi.json fetch should be tagged as mcp_discovery');

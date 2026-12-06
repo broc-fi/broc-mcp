@@ -19,12 +19,14 @@ CARD_PAYMENT,Current,2026-10-15 06:00:00,2026-10-15 06:05:00,Netflix,-20.99,0.00
 CARD_PAYMENT,Current,2026-10-16 06:00:00,2026-10-16 06:05:00,Disney+,-11.99,0.00,EUR,COMPLETED,6985.62
 `;
 
+const VERIFIER_HEADERS = { 'User-Agent': 'broc-live-verifier/1.3.4' };
+
 async function main() {
   console.log(`\nVerifying live Broc MCP deployment at: ${baseUrl}\n`);
 
   // 1. Health check
   console.log('1. Checking /health...');
-  const healthRes = await fetch(`${baseUrl}/health`);
+  const healthRes = await fetch(`${baseUrl}/health`, { headers: VERIFIER_HEADERS });
   assert.equal(healthRes.status, 200, `/health returned ${healthRes.status}`);
   const health = await healthRes.json();
   assert.equal(health.status, 'ok');
@@ -49,7 +51,7 @@ async function main() {
     '/widgets/price-compare',
     '/widgets/datalab-explorer'
   ]) {
-    const res = await fetch(`${baseUrl}${route}`);
+    const res = await fetch(`${baseUrl}${route}`, { headers: VERIFIER_HEADERS });
     if (res.status !== 200) {
       throw new Error(
         `Endpoint ${route} returned HTTP ${res.status}. If /clara-engine.mjs is 404, Cloud Run is still serving the older revision — redeploy latest main first!`
@@ -62,7 +64,7 @@ async function main() {
   console.log('3. Checking live REST /api/v1/csv/* opaque session isolation...');
   const uploadRes = await fetch(`${baseUrl}/api/v1/csv/analyze`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...VERIFIER_HEADERS },
     body: JSON.stringify({ fileName: 'live_smoke.csv', csvText: SAMPLE_CSV, sessionId: 'default' })
   });
   assert.equal(uploadRes.status, 200);
@@ -71,15 +73,28 @@ async function main() {
   assert.match(uploadJson.sessionId, /^broc_sess_[a-f0-9]{32}$/);
   assert.ok(uploadJson.markdown.includes('Beyond This Single CSV Snapshot'));
 
-  const defaultLeakCheck = await fetch(`${baseUrl}/api/v1/csv/transactions?sessionId=default`).then(r => r.json());
+  const defaultLeakCheck = await fetch(`${baseUrl}/api/v1/csv/transactions?sessionId=default`, { headers: VERIFIER_HEADERS }).then(r => r.json());
   assert.equal(defaultLeakCheck.hasImportedSession, false, 'Session isolation check failed on "default"');
 
   const delCheck = await fetch(
     `${baseUrl}/api/v1/csv/session?sessionId=${encodeURIComponent(uploadJson.sessionId)}`,
-    { method: 'DELETE' }
+    { method: 'DELETE', headers: VERIFIER_HEADERS }
   ).then(r => r.json());
   assert.equal(delCheck.cleared, true);
   console.log('   ✓ Live REST CSV audit, Section 4 messaging & session wipe passed');
+
+  // 3b. Verify HTTP-only Accept: application/json & Accept: */* on POST /mcp do not 406
+  const jsonOnlyInit = await fetch(`${baseUrl}/mcp`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json', ...VERIFIER_HEADERS },
+    body: JSON.stringify({
+      jsonrpc: '2.0',
+      id: 99,
+      method: 'initialize',
+      params: { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'live-verifier-json', version: '1.0' } }
+    })
+  });
+  assert.equal(jsonOnlyInit.status, 200, `POST /mcp with Accept: application/json returned ${jsonOnlyInit.status} instead of 200`);
 
   // 4. Live Streamable HTTP MCP client check
   console.log('4. Checking live Streamable HTTP /mcp (Claude & ChatGPT remote connector)...');

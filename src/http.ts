@@ -323,7 +323,7 @@ export function createBrocHttpApp() {
     res.json({
       status: 'ok',
       service: 'broc-financial-mcp',
-      version: '1.3.3',
+      version: '1.3.4',
       security: {
         sessionIsolation: 'per-connection-namespace + 128-bit-opaque-rest-tokens',
         localFileReadDisabled: process.env.BROC_DISABLE_LOCAL_FILE_READ === '1'
@@ -356,7 +356,7 @@ export function createBrocHttpApp() {
     res.json({
       name: 'Broc MCP & Universal AI Chat Server (Clara & Clive)',
       tagline: 'Where financial noise becomes peace.',
-      version: '1.3.3',
+      version: '1.3.4',
       endpoints: {
         launchPadHtml: `${base}/launch`,
         universalZeroInstallSkill: `${base}/skill.md`,
@@ -446,7 +446,7 @@ export function createBrocHttpApp() {
     res.json({
       name: 'fi.broc/broc-mcp',
       title: 'Broc — Clara & Clive Financial Assistant',
-      version: '1.3.3',
+      version: '1.3.4',
       description:
         'Audit bank CSV statements, map Sankey cash flows, run 8 Irish Data Lab housing/commute/emigration/childcare/DIRT calculators across Dublin, Cork & Galway, and compare Irish broadband/energy/mobile/savings deals.',
       homepage: 'https://broc.fi',
@@ -469,7 +469,7 @@ export function createBrocHttpApp() {
         $schema: 'https://static.modelcontextprotocol.io/schemas/v1/server-card.schema.json',
         name: 'fi.broc/broc-mcp',
         title: 'Broc — Clara & Clive Financial Assistant',
-        version: '1.3.3',
+        version: '1.3.4',
         description:
           'Audit bank CSV statements, map Sankey cash flows, compare Irish broadband/energy/mobile/savings deals, and run 8 Irish Data Lab calculators.',
         websiteUrl: 'https://broc.fi',
@@ -693,8 +693,52 @@ export function createBrocHttpApp() {
   const deriveSessionNamespace = (sid: string): string =>
     `mcp_${createHmac('sha256', namespaceSecret).update(sid).digest('hex').slice(0, 32)}`;
 
+  // Ensure HTTP-only MCP clients, Copilot/Muse gateways, and directory scanners that send
+  // `Accept: application/json`, `Accept: */*`, or omit `Accept` on POST /mcp are not rejected
+  // with HTTP 406 by @modelcontextprotocol/sdk (which patches via req.rawHeaders in @hono/node-server).
+  const normalizePostMcpAccept = (req: Request): void => {
+    if (req.method !== 'POST') return;
+    const rawAccept = req.headers['accept'];
+    const acceptStr = (Array.isArray(rawAccept) ? rawAccept.join(', ') : rawAccept || '').toLowerCase();
+    if (acceptStr.includes('application/json') && acceptStr.includes('text/event-stream')) {
+      return;
+    }
+    const normalized = 'application/json, text/event-stream';
+    req.headers['accept'] = normalized;
+    if (Array.isArray(req.rawHeaders)) {
+      let replaced = false;
+      for (let i = 0; i < req.rawHeaders.length - 1; i += 2) {
+        if (req.rawHeaders[i].toLowerCase() === 'accept') {
+          if (!replaced) {
+            req.rawHeaders[i + 1] = normalized;
+            replaced = true;
+          } else {
+            req.rawHeaders.splice(i, 2);
+            i -= 2;
+          }
+        }
+      }
+      if (!replaced) {
+        req.rawHeaders.push('Accept', normalized);
+      }
+    }
+  };
+
+  const stripRawHeader = (req: Request, headerLower: string): void => {
+    delete req.headers[headerLower];
+    if (Array.isArray(req.rawHeaders)) {
+      for (let i = 0; i < req.rawHeaders.length - 1; i += 2) {
+        if (req.rawHeaders[i].toLowerCase() === headerLower) {
+          req.rawHeaders.splice(i, 2);
+          i -= 2;
+        }
+      }
+    }
+  };
+
   app.all('/mcp', noStore, async (req: Request, res: Response) => {
     try {
+      normalizePostMcpAccept(req);
       const rawHeader = req.headers['mcp-session-id'];
       const sessionIdHeader = (Array.isArray(rawHeader) ? rawHeader[0] : rawHeader)?.trim();
 
@@ -725,7 +769,7 @@ export function createBrocHttpApp() {
       if (req.method === 'POST' && (!sessionIdHeader || isInitBody)) {
         pruneIdleHttpSessions();
         if (sessionIdHeader) {
-          delete req.headers['mcp-session-id'];
+          stripRawHeader(req, 'mcp-session-id');
         }
         const mintedSid = randomUUID();
         const namespace = deriveSessionNamespace(mintedSid);
