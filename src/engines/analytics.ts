@@ -14,7 +14,7 @@ import { createHmac, randomBytes } from 'node:crypto';
  */
 
 const DEFAULT_CDP_BASE_URL = 'https://api-gateway-109256584979.europe-west1.run.app/v1/cdp';
-const SERVER_VERSION = '1.3.2';
+const SERVER_VERSION = '1.3.3';
 const REQUEST_TIMEOUT_MS = 3000;
 const MAX_TRACKED_SESSIONS = 2000;
 
@@ -166,6 +166,8 @@ const INTERACTIVE_AI_CLIENT_PATTERNS = [
   /chatgpt-user/i,
   /claude-user/i,
   /perplexity-user/i,
+  /meta-externalfetcher/i,
+  /mistralai-user/i,
   /openai-mcp/i,
   /anthropic/i
 ];
@@ -260,6 +262,8 @@ export function extractMetaTelemetryHints(meta?: Record<string, unknown>): {
     protocolMetaClientHint = 'chatgpt';
   } else if (keys.some(k => k.startsWith('anthropic/') || k.startsWith('claude/'))) {
     protocolMetaClientHint = 'claude';
+  } else if (keys.some(k => k.startsWith('muse/') || k.startsWith('meta/'))) {
+    protocolMetaClientHint = 'meta_muse';
   }
 
   const rawModel =
@@ -373,6 +377,8 @@ export function inferClientHint(
   if (raw.includes('claude-code') || raw.includes('claude code')) return 'claude_code';
   if (raw.includes('claude') || raw.includes('anthropic')) return 'claude';
   if (raw.includes('chatgpt') || raw.includes('openai') || /\bgpt-[45]|\bo[134]\b/.test(raw)) return 'chatgpt';
+  if (raw.includes('muse.ai') || raw.includes('meta-externalfetcher') || raw.includes('meta muse')) return 'meta_muse';
+  if (raw.includes('copilot.microsoft.com') || raw.includes('m365-copilot') || raw.includes('microsoft copilot')) return 'copilot';
   if (raw.includes('cursor')) return 'cursor';
   if (raw.includes('vscode') || raw.includes('vs code') || raw.includes('copilot')) return 'vscode';
   if (raw.includes('perplexity') || raw.includes('sonar')) return 'perplexity';

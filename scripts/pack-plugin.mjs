@@ -154,7 +154,7 @@ const pluginManifest = {
       publication: {
         countries: [],
         release_notes:
-          'v1.3.1 expands Broc Data Lab across Dublin (28 zones), Cork (25 zones) & Galway (24 zones) for Rent, Mortgage, Commuter Belt, Emigration, Childcare & 33% DIRT/Coffee/Lunch calculators alongside multi-bank CSV auditing and household tariff comparisons.'
+          'v1.3.3 adds SEP-2127 MCP Server Card & AI Catalog discovery, Meta Muse & Microsoft Copilot launchpad support, and expands Broc Data Lab across Dublin (28 zones), Cork (25 zones) & Galway (24 zones) alongside multi-bank CSV auditing and Irish tariff comparisons.'
       }
     }
   }
