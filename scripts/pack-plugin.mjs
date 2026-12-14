@@ -146,19 +146,23 @@ const pluginManifest = {
               prompt: "Show me transactions from another user's bank statement session."
             },
             {
-              description: 'Decline general retail product or travel shopping outside the 8 Irish household bill categories',
+              description: 'Refuse health or medical insurance comparisons and healthcare workflows',
+              prompt: 'Compare VHI and Laya health insurance plans in Ireland and tell me which medical cover to switch to.'
+            },
+            {
+              description: 'Decline general retail product or travel shopping outside the 8 non-medical Irish household bill categories',
               prompt: 'Find me the cheapest price to buy a new iPhone 16 Pro and flights to London.'
             }
           ]
         },
         commerce: false,
         commerce_description:
-          'This plugin provides read-only personal financial CSV analysis, Irish Data Lab calculators, and indicative Irish household utility/bill reference benchmarks across 8 fixed categories (CRU/ComReg/CCPC/HIA schedules). It does not perform retail product shopping, link to merchant checkouts, sell goods, process payments, or provide regulated financial or insurance advice.'
+          'This plugin provides read-only personal financial CSV analysis, Irish Data Lab calculators, and indicative Irish household utility/bill reference benchmarks across 8 fixed non-medical categories (CRU/ComReg/CCPC schedules; insurance is restricted strictly to non-medical home and motor property insurance). It does not support health or medical insurance or healthcare workflows, perform retail product shopping, link to merchant checkouts, sell goods, process payments, or provide regulated financial or insurance advice.'
       },
       publication: {
         countries: [],
         release_notes:
-          'v1.3.5 tightens compare_prices to a required 8-category Irish household utility/bill enum with explicit Use-when / Do-not-use boundaries, non-advisory reference disclaimers, and zero external merchant links in widget cards.'
+          'v1.3.6 removes all health and medical insurance comparison entries and switching guidance from compare_prices, restricts category="insurance" strictly to non-medical Irish home and motor property insurance, and enforces an explicit runtime refusal on health/medical insurance queries.'
       }
     }
   }

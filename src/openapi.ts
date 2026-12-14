@@ -3,7 +3,7 @@ export function buildOpenApiSpec(serverBaseUrl: string) {
     openapi: '3.1.0',
     info: {
       title: 'Broc Financial Assistant API (Clara, Clive & Data Lab)',
-      version: '1.3.5',
+      version: '1.3.6',
       description:
         'Self-contained API for Broc (broc.fi — "Where financial noise becomes peace") powering ChatGPT Actions, Claude integrations, zero-install LLM web fetchers, and REST clients: Multi-Bank CSV Statement Analyzer (with native ChatGPT `openaiFileIdRefs` file attachment support), Sankey Cash Flow Mapper, Broc Data Lab (Dublin, Cork & Galway Rent, Mortgage, Commuter, Emigration, Childcare & 33% DIRT Calculators), Irish Price Comparison ("Help Me Shop"), Broc Blog, and Official Broc Documentation.'
     },
@@ -176,12 +176,13 @@ export function buildOpenApiSpec(serverBaseUrl: string) {
       '/api/v1/price-compare': {
         get: {
           operationId: 'comparePricesGet',
-          summary: 'Query Clive Irish price comparisons via GET (friendly for web-browsing LLMs)',
+          summary: 'Query indicative Irish household utility, deposit DIRT, home/motor insurance, and streaming benchmarks via GET (non-medical only)',
           parameters: [
-            { name: 'q', in: 'query', schema: { type: 'string' }, description: 'What to compare (e.g. broadband, electricity, savings).' },
+            { name: 'q', in: 'query', schema: { type: 'string' }, description: 'Tariff topic within the 8 non-medical Irish household categories (e.g. broadband, electricity, savings, home/motor insurance). Health/medical insurance is not supported.' },
             {
               name: 'category',
               in: 'query',
+              description: 'Supported Irish household bill category ("insurance" covers non-medical home & motor property insurance only).',
               schema: {
                 type: 'string',
                 enum: ['broadband', 'electricity', 'gas', 'dual-fuel', 'mobile', 'savings', 'insurance', 'streaming']
@@ -199,7 +200,7 @@ export function buildOpenApiSpec(serverBaseUrl: string) {
         },
         post: {
           operationId: 'comparePrices',
-          summary: 'Compare Irish broadband, electricity, gas, dual-fuel, mobile, savings, insurance, or streaming deals (Clive)',
+          summary: 'Benchmark indicative Irish broadband, electricity, gas, dual-fuel, mobile, deposit DIRT savings, home/motor insurance, or streaming tariffs (non-medical only)',
           'x-openai-isConsequential': false,
           requestBody: {
             required: true,
@@ -207,13 +208,14 @@ export function buildOpenApiSpec(serverBaseUrl: string) {
               'application/json': {
                 schema: {
                   type: 'object',
-                  required: ['query'],
+                  required: ['category'],
                   properties: {
-                    query: { type: 'string', description: 'What to compare (e.g. 1Gb fibre broadband, EV electricity, savings).' },
                     category: {
                       type: 'string',
+                      description: 'Required Irish household category ("insurance" covers non-medical home & motor property insurance only; health/medical insurance is not supported).',
                       enum: ['broadband', 'electricity', 'gas', 'dual-fuel', 'mobile', 'savings', 'insurance', 'streaming']
                     },
+                    query: { type: 'string', description: 'Optional tariff filter (e.g. 1Gb fibre broadband, EV electricity, savings). Health/medical insurance is refused.' },
                     currentProvider: { type: 'string' },
                     currentMonthlySpend: { type: 'number' },
                     depositBalanceEur: { type: 'number' },

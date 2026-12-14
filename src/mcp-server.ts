@@ -95,7 +95,7 @@ export function createBrocMcpServer(options: CreateBrocMcpServerOptions = {}): M
   const server = new McpServer(
     {
       name: 'broc-financial-mcp',
-      version: '1.3.5'
+      version: '1.3.6'
     },
     {
       instructions:
@@ -749,11 +749,11 @@ export function createBrocMcpServer(options: CreateBrocMcpServerOptions = {}): M
     {
       title: 'Benchmark Irish Household Utility & Bill Tariffs',
       description:
-        'Use this when benchmarking indicative Irish household recurring bill costs or 33% DIRT deposit yield math across 8 fixed Irish categories (broadband, electricity, gas, dual-fuel, mobile, savings, insurance, streaming) against CRU, ComReg, CCPC, and HIA reference usage. Returns an informational EUR benchmark table, post-contract step-up rates, and a general switching checklist from Broc’s periodic Irish reference catalog (not live real-time quotes). Do not use for retail goods or product shopping, flights or hotels, non-Irish markets, or personalized regulated financial, investment, or insurance advice.',
+        'Use this when benchmarking indicative Irish household recurring bill costs or 33% DIRT deposit yield math across 8 fixed non-medical Irish categories (broadband, electricity, gas, dual-fuel, mobile, savings, home/motor property insurance, and streaming) against CRU, ComReg, and CCPC reference usage. Returns an informational EUR benchmark table, post-contract step-up rates, and a general switching checklist from Broc’s periodic Irish reference catalog (not live real-time quotes). Do not use for health or medical insurance, healthcare plans or medical workflows, retail goods or product shopping, flights or hotels, non-Irish markets, or personalized regulated financial, investment, or insurance advice.',
       inputSchema: {
         category: z
           .enum(['broadband', 'electricity', 'gas', 'dual-fuel', 'mobile', 'savings', 'insurance', 'streaming'])
-          .describe('Required Irish household recurring bill or benchmark category to evaluate.'),
+          .describe('Required Irish household recurring bill category (note: "insurance" covers non-medical Irish home and motor property insurance only; health/medical insurance is not supported).'),
         query: z
           .string()
           .max(200)
@@ -847,7 +847,7 @@ export function createBrocMcpServer(options: CreateBrocMcpServerOptions = {}): M
     {
       title: 'List Supported Irish Bill Benchmark Categories',
       description:
-        'Use this when checking which 8 fixed Irish household recurring bill and deposit DIRT benchmark categories are supported by `compare_prices` alongside CRU/ComReg out-of-contract monthly reference baselines.',
+        'Use this when checking which 8 fixed non-medical Irish household recurring bill and deposit DIRT benchmark categories are supported by `compare_prices` (where `insurance` covers home and motor property insurance only) alongside CRU/ComReg out-of-contract monthly reference baselines.',
       inputSchema: {},
       annotations: {
         readOnlyHint: true,

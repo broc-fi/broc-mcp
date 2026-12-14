@@ -84,7 +84,7 @@ ${seedScript}
     const isSavings = c.resolvedCategory === 'savings';
     const badgeLabel = isSavings ? 'HIGHEST NET REFERENCE' : 'LOWEST REFERENCE COST';
     const periodLabel = c.referenceCatalogPeriod || 'Q4 2026 Indicative Irish Reference Schedule';
-    const disclaimerText = c.disclaimer || 'Indicative Irish market reference benchmarks (CRU, ComReg, CCPC, HIA). Informational only — not live binding quotes or regulated financial/insurance advice.';
+    const disclaimerText = c.disclaimer || 'Indicative Irish market reference benchmarks (CRU, ComReg, CCPC). Informational only — not live binding quotes or regulated financial/insurance advice.';
 
     const offersHtml = c.offers.map(o => {
       const saveTxt = (o.estimatedAnnualSavingsEur || 0) > 0

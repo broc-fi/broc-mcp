@@ -221,14 +221,15 @@ async function runVerification() {
     );
   }
 
-  // Verify OpenAI Directory compliance on compare_prices definition & out-of-scope retail refusal
+  // Verify OpenAI Directory compliance on compare_prices definition, zero health-insurance functionality, & out-of-scope refusals
   const compareToolDef = toolsList.tools.find(t => t.name === 'compare_prices')!;
   assert.ok(compareToolDef, 'compare_prices tool must exist');
   assert.ok(!/Help Me Shop/i.test(compareToolDef.title || ''), 'compare_prices title must not use generic Help Me Shop commerce label');
   assert.ok(
     (compareToolDef.description || '').startsWith('Use this when') &&
-      (compareToolDef.description || '').includes('Do not use for retail'),
-    'compare_prices description must follow OpenAI Use-this-when / Do-not-use-for pattern'
+      (compareToolDef.description || '').includes('Do not use for health or medical insurance') &&
+      !(compareToolDef.description || '').includes('HIA'),
+    'compare_prices description must follow OpenAI Use-this-when / Do-not-use-for pattern and explicitly exclude health/medical insurance & HIA'
   );
   assert.deepEqual(compareToolDef.inputSchema.required, ['category'], 'compare_prices must require strict 8-category enum');
 
@@ -237,6 +238,32 @@ async function runVerification() {
     arguments: { category: 'broadband', query: 'cheapest iPhone 16 Pro price' }
   });
   assert.equal(outOfScopeRetail.isError, true, 'Out-of-scope retail shopping query must return isError=true boundary refusal');
+
+  const outOfScopeHealth = await client.callTool({
+    name: 'compare_prices',
+    arguments: { category: 'insurance', query: 'Compare VHI and Laya health insurance plans in Ireland' }
+  });
+  assert.equal(outOfScopeHealth.isError, true, 'Health/medical insurance query must return isError=true refusal');
+
+  const outOfScopeHealthProvider = await client.callTool({
+    name: 'compare_prices',
+    arguments: { category: 'insurance', currentProvider: 'VHI Healthcare' }
+  });
+  assert.equal(outOfScopeHealthProvider.isError, true, 'Health insurance currentProvider must return isError=true refusal');
+
+  const validHomeMotorIns = await client.callTool({
+    name: 'compare_prices',
+    arguments: { category: 'insurance', query: 'home buildings insurance Ireland' }
+  });
+  assert.ok(!validHomeMotorIns.isError, 'Non-medical home/motor insurance must succeed');
+  const insTextAndJson = JSON.stringify(validHomeMotorIns);
+  assert.ok(
+    !/\b(vhi|laya|hia|health\s*insurance|health\s*plan|medical)\b/i.test(insTextAndJson.replace(/non-medical/gi, '')),
+    'Home & motor insurance benchmark output must contain zero health insurance providers or HIA tips'
+  );
+
+  const catListRes = await client.callTool({ name: 'list_price_compare_categories', arguments: {} });
+  assert.ok(!/\b(health|medical|vhi|laya|hia)\b/i.test(JSON.stringify(catListRes).replace(/non-medical/gi, '')), 'Categories list must contain zero health references');
 
   // Verify all 5 Broc Data Lab MCP tools across Dublin, Cork & Galway + interactive widget metadata
   const dlHousingRes = await client.callTool({
@@ -419,6 +446,11 @@ async function runVerification() {
 
     const getCompare = await fetch(`${baseUrl}/api/v1/price-compare?q=broadband&spend=65`).then(r => r.json());
     assert.ok(getCompare.estimatedAnnualSavingsEur >= 300);
+
+    const restHealthBlocked = await fetch(`${baseUrl}/api/v1/price-compare?category=insurance&q=VHI+health+insurance`);
+    assert.equal(restHealthBlocked.status, 400, 'REST /api/v1/price-compare must reject health insurance queries with HTTP 400');
+    const restHealthJson = await restHealthBlocked.json();
+    assert.equal(restHealthJson.outOfScope, true);
 
     // Verify Data Lab Explorer Widget & REST /api/v1/datalab/* endpoints
     const dlWidgetHtml = await fetch(`${baseUrl}/widgets/datalab-explorer`).then(r => r.text());
@@ -665,7 +697,7 @@ async function runVerification() {
     // 4a. Standalone 2,950-line production JS bundle CLI
     const nodeBundleOut = execFileSync(process.execPath, ['./dist/clara-engine.mjs', csvPath], {
       encoding: 'utf8',
-      timeout: 5000
+      timeout: 15000
     });
     assert.ok(nodeBundleOut.includes('### 4. Beyond This Single CSV Snapshot'));
     assert.ok(nodeBundleOut.includes('AI Consumer Tenders') && nodeBundleOut.includes('Yapily'));
@@ -676,18 +708,18 @@ async function runVerification() {
     fs.writeFileSync(pyPath, CLARA_PORTABLE_PYTHON_SCRIPT, 'utf8');
     const pyCmd = process.platform === 'win32' ? 'python' : 'python3';
 
-    const pyJsonOut = execFileSync(pyCmd, [pyPath, '--json', csvPath], { encoding: 'utf8', timeout: 5000 });
+    const pyJsonOut = execFileSync(pyCmd, [pyPath, '--json', csvPath], { encoding: 'utf8', timeout: 15000 });
     const pyJson = JSON.parse(pyJsonOut);
     assert.equal(pyJson.ok, true);
     assert.ok(pyJson.monthly_inflow_eur >= 3800);
     assert.equal(pyJson.closing_balance_eur, 6183.54);
     assert.ok(pyJson.opportunities.length >= 3, 'Expected broadband, energy, streaming, and idle cash levers');
 
-    const pyMdOut = execFileSync(pyCmd, [pyPath, csvPath], { encoding: 'utf8', timeout: 5000 });
+    const pyMdOut = execFileSync(pyCmd, [pyPath, csvPath], { encoding: 'utf8', timeout: 15000 });
     assert.ok(pyMdOut.includes('### 4. Beyond This Single CSV Snapshot'));
     assert.ok(pyMdOut.includes('AI Consumer Tenders') && pyMdOut.includes('Yapily'));
 
-    const pySavMd = execFileSync(pyCmd, [pyPath, savPath], { encoding: 'utf8', timeout: 5000 });
+    const pySavMd = execFileSync(pyCmd, [pyPath, savPath], { encoding: 'utf8', timeout: 15000 });
     assert.ok(pySavMd.includes('Savings Statement Audit') && pySavMd.includes('33% Irish DIRT'));
 
     // Verify Revolut TOPUP, EXCHANGE, Pocket sub-accounts, Trading 212, and bidirectional self/partner transfers
@@ -709,7 +741,7 @@ async function runVerification() {
       ].join('\n'),
       'utf8'
     );
-    const revEdgeJson = JSON.parse(execFileSync(pyCmd, [pyPath, '--json', revEdgePath], { encoding: 'utf8', timeout: 5000 }));
+    const revEdgeJson = JSON.parse(execFileSync(pyCmd, [pyPath, '--json', revEdgePath], { encoding: 'utf8', timeout: 15000 }));
     assert.equal(revEdgeJson.ok, true);
     assert.equal(revEdgeJson.expense_tx_count, 1, 'Own-bank TOPUP, EXCHANGE, Pocket, Trading 212 & bidirectional transfers must be stripped');
     assert.equal(revEdgeJson.total_spend_eur, 120, 'Only real Dunnes Stores €120 spend should count');

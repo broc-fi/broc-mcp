@@ -26,7 +26,7 @@ Broc connects to 2,000+ Irish and European bank accounts in 60 seconds via regul
   - **Smart Category Budgets & Assisted Cancelling**: Set custom category guardrails and let Clive handle cancelling or downgrading unused recurring services with your approval.
   - **AI Consumer Tenders (Coming Soon)**: Automated reverse-tenders where broadband, energy, and insurance providers bid for your business.
 - **3. Grow (Roadmap)**:
-  - **Tax & Reliefs Specialist (In Development)**: Automatically matches Receipt Vault and medical/remote-work expenses against Irish Revenue rules so you claim every euro of tax relief owed.
+  - **Tax & Reliefs Specialist (In Development)**: Automatically matches Receipt Vault and remote-work utility expenses against Irish Revenue rules so you claim every euro of tax relief owed.
   - **Wealth & Index Strategist (2027 Roadmap)**: Turns unlocked monthly savings into risk-managed, low-fee index and high-yield deposit trajectories.
   - **Mortgage & Protection Shield (2027 Roadmap)**: Monitors mortgage fixed-rate windows, home insurance, and life cover.
 
@@ -122,7 +122,7 @@ Monitors your accounts for expired contracts, overcharges, and savings opportuni
 - **AI Consumer Tenders (Coming Soon)**: Automated reverse-tenders where verified broadband, energy, and insurance providers bid for your business.
 
 ### Future Specialist Agents (Grow Roadmap)
-- **Tax & Reliefs Specialist (In Development)**: Automatically matches your Receipt Vault and medical/remote-work expenses against Irish Revenue rules so you claim every euro of tax relief owed.
+- **Tax & Reliefs Specialist (In Development)**: Automatically matches your Receipt Vault and remote-work utility expenses against Irish Revenue rules so you claim every euro of tax relief owed.
 - **Wealth & Index Strategist (2027 Roadmap)**: Turns the monthly savings Clive unlocks into risk-managed, low-fee index and high-yield deposit trajectories tailored to your timeline.
 - **Mortgage & Protection Shield (2027 Roadmap)**: Continuously monitors mortgage fixed-rate windows, home insurance, and life cover so your largest household commitments stay optimised.
 
@@ -243,7 +243,7 @@ Clive monitors accounts for expired contracts, loyalty penalties, overcharges, a
 - **AI Consumer Tenders (Coming Soon)**: Automated reverse-tenders where verified Irish broadband, energy, and insurance providers bid for your business.
 
 ## Grow Roadmap Specialists
-- **Tax & Reliefs Specialist (In Development)**: Matches Receipt Vault and medical/remote-work expenses against Irish Revenue rules.
+- **Tax & Reliefs Specialist (In Development)**: Matches Receipt Vault and remote-work utility expenses against Irish Revenue rules.
 - **Wealth & Index Strategist (2027 Roadmap)**: Low-fee index and high-yield deposit trajectories.
 - **Mortgage & Protection Shield (2027 Roadmap)**: Monitors mortgage fixed-rate windows, home insurance, and life cover.`
   },

@@ -323,7 +323,7 @@ export function createBrocHttpApp() {
     res.json({
       status: 'ok',
       service: 'broc-financial-mcp',
-      version: '1.3.5',
+      version: '1.3.6',
       security: {
         sessionIsolation: 'per-connection-namespace + 128-bit-opaque-rest-tokens',
         localFileReadDisabled: process.env.BROC_DISABLE_LOCAL_FILE_READ === '1'
@@ -356,7 +356,7 @@ export function createBrocHttpApp() {
     res.json({
       name: 'Broc MCP & Universal AI Chat Server (Clara & Clive)',
       tagline: 'Where financial noise becomes peace.',
-      version: '1.3.5',
+      version: '1.3.6',
       endpoints: {
         launchPadHtml: `${base}/launch`,
         universalZeroInstallSkill: `${base}/skill.md`,
@@ -446,7 +446,7 @@ export function createBrocHttpApp() {
     res.json({
       name: 'fi.broc/broc-mcp',
       title: 'Broc — Clara & Clive Financial Assistant',
-      version: '1.3.5',
+      version: '1.3.6',
       description:
         'Audit bank CSV statements, map Sankey cash flows, run 8 Irish Data Lab housing/commute/emigration/childcare/DIRT calculators across Dublin, Cork & Galway, and compare Irish broadband/energy/mobile/savings deals.',
       homepage: 'https://broc.fi',
@@ -469,7 +469,7 @@ export function createBrocHttpApp() {
         $schema: 'https://static.modelcontextprotocol.io/schemas/v1/server-card.schema.json',
         name: 'fi.broc/broc-mcp',
         title: 'Broc — Clara & Clive Financial Assistant',
-        version: '1.3.5',
+        version: '1.3.6',
         description:
           'Audit bank CSV statements, map Sankey cash flows, compare Irish broadband/energy/mobile/savings deals, and run 8 Irish Data Lab calculators.',
         websiteUrl: 'https://broc.fi',
@@ -1196,6 +1196,14 @@ export function createBrocHttpApp() {
       currentAerPct,
       preferences
     });
+    if (comparison.outOfScope) {
+      trackRestCall(req, 'price_compare', startedAt, 400, false, undefined, {
+        compare_category: comparison.resolvedCategory,
+        error_code: 'out_of_scope_query'
+      });
+      res.status(400).json({ ...comparison, error: comparison.markdownReport });
+      return;
+    }
     trackRestCall(req, 'price_compare', startedAt, 200, true, undefined, {
       compare_category: comparison.resolvedCategory,
       has_current_provider: Boolean(currentProvider),
@@ -1222,6 +1230,14 @@ export function createBrocHttpApp() {
       currentAerPct: currentAerPct !== undefined ? Number(currentAerPct) : undefined,
       preferences
     });
+    if (comparison.outOfScope) {
+      trackRestCall(req, 'price_compare', startedAt, 400, false, undefined, {
+        compare_category: comparison.resolvedCategory,
+        error_code: 'out_of_scope_query'
+      });
+      res.status(400).json({ ...comparison, error: comparison.markdownReport });
+      return;
+    }
     trackRestCall(req, 'price_compare', startedAt, 200, true, undefined, {
       compare_category: comparison.resolvedCategory,
       has_current_provider: Boolean(currentProvider),

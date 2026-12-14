@@ -85,7 +85,7 @@ const CATEGORY_LABELS: Record<PriceCompareCategory, string> = {
   'dual-fuel': 'Irish Dual-Fuel Electricity & Gas Bundles',
   mobile: 'Irish SIM-Only Mobile Plans',
   savings: 'High-Yield Instant-Access & Deposit Accounts (Ireland / EU)',
-  insurance: 'Irish Home, Car & Health Insurance Benchmarks',
+  insurance: 'Irish Home & Motor Property Insurance Benchmarks',
   streaming: 'Streaming & Digital Subscription Tiers (Ireland)'
 };
 
@@ -508,18 +508,6 @@ const CATALOG: Record<PriceCompareCategory, CatalogOfferSeed[]> = {
       specs: 'Est. €624/yr benchmark · 10% Fuel Card / retail partner rewards',
       url: 'https://www.axa.ie',
       tags: ['car', 'home', 'branch']
-    },
-    {
-      provider: 'Laya / VHI / Irish Life (Healthia Check)',
-      planName: 'Corporate Equivalent Health Plan Audit (e.g. Simply Connect / Company Plan Plus)',
-      monthlyPriceEur: 122.0,
-      postContractMonthlyEur: 165.0,
-      contractMonths: 12,
-      setupFeeEur: 0,
-      keyBenefit: 'Under Irish Lifetime Community Rating, ANY citizen can buy open "corporate" plans!',
-      specs: 'HIA.ie open-enrolment rule: switching from legacy retail plans to corporate-tier equivalents saves €350–€600/yr per adult',
-      url: 'https://www.hia.ie',
-      tags: ['health', 'vhi', 'laya', 'medical']
     }
   ],
   streaming: [
@@ -616,7 +604,7 @@ const SWITCHING_TIPS: Record<PriceCompareCategory, string[]> = {
   ],
   insurance: [
     'Never auto-renew motor or home insurance: Central Bank of Ireland rules ban price-walking on Year 2+, yet new-business online discounts (15%–20%) still regularly beat renewals.',
-    'For Irish health insurance, ask specifically for "corporate equivalent" plans on HIA.ie — under Irish law every insurer must sell every plan to any member of the public.'
+    'For home buildings cover, insure for the SCSI.ie Chartered Surveyors rebuild cost rather than market sale price — over-insuring for land value inflates premiums unnecessarily.'
   ],
   streaming: [
     'Rotate single-show video platforms (Netflix, Disney+, NOW, Apple TV+) one at a time rather than paying 4 subscriptions simultaneously.',
@@ -626,7 +614,10 @@ const SWITCHING_TIPS: Record<PriceCompareCategory, string[]> = {
 
 const REFERENCE_CATALOG_PERIOD = 'Q4 2026 Indicative Irish Reference Schedule';
 const INFORMATIONAL_DISCLAIMER =
-  'Indicative Irish market reference benchmarks (CRU 4,200 kWh electricity / 11,000 kWh gas, ComReg, CCPC, and HIA public schedules). Informational comparison only — not live binding supplier quotes or regulated financial, deposit, or insurance advice. Verify current rates and eligibility directly with providers or official Irish bodies (cru.ie, comreg.ie, ccpc.ie, hia.ie).';
+  'Indicative Irish market reference benchmarks (CRU 4,200 kWh electricity / 11,000 kWh gas, ComReg, and CCPC public schedules). Informational comparison only — not live binding supplier quotes or regulated financial, deposit, or insurance advice. Verify current rates and eligibility directly with providers or official Irish bodies (cru.ie, comreg.ie, ccpc.ie).';
+
+const OUT_OF_SCOPE_HEALTHCARE_RE =
+  /\b(health\s*insurance|medical\s*insurance|health\s*plan|health\s*plans|health\s*cover|medical\s*cover|healthcare|health\s*care|medical\s*care|medical|vhi|laya|irish\s*life\s*health|healthia|hia\.ie|\bhia\b|dental\s*insurance|dental\s*cover|dental\s*plan|hospital\s*plan|hospital\s*cover|gp\s*visit|maternity\s*cover|outpatient|inpatient)\b/i;
 
 const OUT_OF_SCOPE_RETAIL_RE =
   /\b(iphone|ipad|macbook|laptop|headphones|airpods|tv\s*set|playstation|xbox|nintendo|fridge|washing\s*machine|shoes|clothes|flight|flights|hotel|hotels|airbnb|car\s*hire|groceries|supermarket|tesco\s*food|stock|stocks|etf|crypto|bitcoin|nvidia|shares|mortgage\s*broker)\b/i;
@@ -642,7 +633,7 @@ export function inferPriceCategory(queryOrCategory: string): PriceCompareCategor
   if (/\b(electric|electricity|energy|power|mprn|kwh|ev\s*rate|night\s*rate|yuno|energia|airtricity|bord\s*g[aá]is)\b/.test(q)) return 'electricity';
   if (/\b(mobile|sim|phone\s*plan|5g|gomo|clear\s*mobile|48\.ie|tesco\s*mobile|roaming)\b/.test(q)) return 'mobile';
   if (/\b(saving|savings|deposit|aer|interest|dirt|idle\s*cash|trade\s*republic|raisin|bunq)\b/.test(q)) return 'savings';
-  if (/\b(insurance|car\s*cover|motor|home\s*insurance|health\s*insurance|vhi|laya|aviva|axa|allianz|123\.ie)\b/.test(q)) return 'insurance';
+  if (/\b(insurance|car\s*cover|motor|home\s*insurance|house\s*insurance|buildings\s*cover|aviva|axa|allianz|123\.ie)\b/.test(q)) return 'insurance';
   if (/\b(stream|streaming|subscription|netflix|spotify|disney|apple\s*one|youtube|prime)\b/.test(q)) return 'streaming';
   return 'broadband';
 }
@@ -673,6 +664,33 @@ export function comparePrices(params: {
   const rawQuery = (params.query || params.category || 'broadband').trim();
   const combinedText = `${rawQuery} ${params.preferences || ''}`.trim();
   const resolvedCategory = params.category || inferPriceCategory(combinedText);
+  const fullInspectionText = `${rawQuery} ${params.preferences || ''} ${params.currentProvider || ''}`.trim();
+
+  // Strictly block any health/medical insurance or healthcare plan queries across all categories
+  if (OUT_OF_SCOPE_HEALTHCARE_RE.test(fullInspectionText)) {
+    return {
+      query: rawQuery,
+      resolvedCategory,
+      categoryLabel: CATEGORY_LABELS[resolvedCategory],
+      currency: 'EUR',
+      currentMonthlyBenchmarkEur: 0,
+      topPick: 'Out of Scope',
+      topPickPlan: 'Health & Medical Insurance Not Supported',
+      topPickMonthlyEur: 0,
+      estimatedMonthlySavingsEur: 0,
+      estimatedAnnualSavingsEur: 0,
+      topPickRationale:
+        'Broc does not support health or medical insurance comparisons, healthcare plans, or medical workflows. Within `compare_prices`, `category="insurance"` covers non-medical Irish home and motor property insurance reference benchmarks only.',
+      switchingTips: [],
+      offers: [],
+      markdownReport:
+        'Out of scope for `compare_prices`: health and medical insurance comparisons (including VHI, Laya, Irish Life Health, and HIA plans) and healthcare workflows are not supported. `category="insurance"` benchmarks non-medical Irish home and motor property insurance only.',
+      referenceCatalogPeriod: REFERENCE_CATALOG_PERIOD,
+      disclaimer: INFORMATIONAL_DISCLAIMER,
+      outOfScope: true,
+      generatedAt: new Date().toISOString()
+    };
+  }
 
   // Reject out-of-scope retail/travel/investment shopping queries cleanly instead of silently returning broadband
   if (

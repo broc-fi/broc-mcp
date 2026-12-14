@@ -19,7 +19,7 @@ CARD_PAYMENT,Current,2026-10-15 06:00:00,2026-10-15 06:05:00,Netflix,-20.99,0.00
 CARD_PAYMENT,Current,2026-10-16 06:00:00,2026-10-16 06:05:00,Disney+,-11.99,0.00,EUR,COMPLETED,6985.62
 `;
 
-const VERIFIER_HEADERS = { 'User-Agent': 'broc-live-verifier/1.3.4' };
+const VERIFIER_HEADERS = { 'User-Agent': 'broc-live-verifier/1.3.6' };
 
 async function main() {
   console.log(`\nVerifying live Broc MCP deployment at: ${baseUrl}\n`);
@@ -141,6 +141,12 @@ async function main() {
     });
     assert.ok(!compare.isError);
     assert.ok(compare.structuredContent.comparison.estimatedAnnualSavingsEur >= 300);
+
+    const healthRefusal = await client1.callTool({
+      name: 'compare_prices',
+      arguments: { category: 'insurance', query: 'Compare VHI and Laya health insurance plans in Ireland' }
+    });
+    assert.equal(healthRefusal.isError, true, 'Live MCP server must reject health insurance comparisons');
 
     await client1.callTool({ name: 'clear_statement_session', arguments: { sessionId: 'default' } });
     console.log('   ✓ Live /mcp tools, widgets metadata & multi-client isolation passed');
