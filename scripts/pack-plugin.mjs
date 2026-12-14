@@ -55,7 +55,7 @@ const pluginManifest = {
     'com.openai': {
       interface: {
         displayName: 'Broc',
-        shortDescription: 'Personal finance, Irish Data Lab & bill audit',
+        shortDescription: 'Personal finance & bill audit',
         longDescription:
           "Analyze personal bank CSV exports, run 8 official-data 2026 Irish personal finance calculators across Dublin, Cork & Galway (Broc Data Lab), visualize monthly cash flow, and benchmark Irish and EU household bills with Broc's dual AI specialists, Clara and Clive.\n\nClara (Personal Financial Analyst) parses multi-bank CSV statements (including Revolut, AIB, Bank of Ireland, PTSB, N26, Bunq, Monzo, and standard CSV exports) inside an isolated, ephemeral in-memory session. Clara strips internal own-account transfers, nets refunds and split-bill reimbursements, calculates your 50/30/20 Needs/Wants/Savings split, builds interactive Sankey cash flow diagrams, and answers granular merchant or category transaction queries.\n\nBroc Data Lab (datalab.broc.fi) models 2026 Dublin (28 zones), Cork (25 zones) & Galway (24 zones) rent & mortgage affordability (RTB, CSO, Central Bank 4x/3.5x LTI & €35k Help to Buy), compares Dublin/Cork/Galway commuter belt towns after fuel/tolls/TaxSaver rail, simulates net savings across 8 cities for 5 Irish careers, calculates NCS/ECCE childcare subsidies & 2nd-earner Joint Assessment tax retention, and quantifies the Irish Bank Inertia Tax after 33% DIRT alongside takeaway coffee AVC and office lunch compounding.\n\nClive (Financial Strategist) benchmarks indicative Irish household reference tariffs across fibre broadband, electricity, natural gas, dual-fuel energy, SIM-only mobile, deposit savings accounts (33% DIRT math), non-medical home and motor property insurance, and streaming services—highlighting contract step-up rates and practical switching checklists. Broc does not support health or medical insurance comparisons or healthcare workflows.\n\nPrivacy & safety: Statement sessions are isolated per connection in volatile memory and automatically purged after 30 minutes of inactivity or on disconnect. Broc provides informational financial analysis and tariff benchmarks only, not regulated financial advice, and never executes payments or transfers inside ChatGPT.",
         developerName: 'Broc-AI Limited',
@@ -75,7 +75,7 @@ const pluginManifest = {
         defaultPrompt: [
           'Show me a sample household spending and cash flow audit.',
           'Can a single first-time buyer on €65,000 rent or buy in Dublin 8 in 2026?',
-          'Compare 1Gb fibre broadband plans in Ireland against €65 per month.'
+          'Benchmark 1Gb fibre broadband plans in Ireland against €65 per month.'
         ],
         brandColor: '#059669',
         brandColorDark: '#34D399',
@@ -289,6 +289,23 @@ function collectSkillFiles(skillsRoot) {
     }
   }
   return results.sort((a, b) => a.name.localeCompare(b.name));
+}
+
+const oaiIface = pluginManifest.extensions['com.openai'].interface;
+if (oaiIface.displayName.length > 30) {
+  throw new Error(`OpenAI displayName must be <= 30 chars (found ${oaiIface.displayName.length})`);
+}
+if (oaiIface.shortDescription.length > 30) {
+  throw new Error(`OpenAI shortDescription (subtitle) must be <= 30 chars (found ${oaiIface.shortDescription.length})`);
+}
+if (oaiIface.longDescription.length > 4000) {
+  throw new Error(`OpenAI longDescription must be <= 4000 chars (found ${oaiIface.longDescription.length})`);
+}
+if (oaiIface.defaultPrompt.length > 3 || oaiIface.defaultPrompt.some(p => p.length > 128)) {
+  throw new Error('OpenAI defaultPrompt must have <= 3 items, each <= 128 chars');
+}
+if (oaiIface.capabilities.length > 20 || oaiIface.capabilities.some(c => c.length > 120)) {
+  throw new Error('OpenAI capabilities must have <= 20 items, each <= 120 chars');
 }
 
 const reviewCases = pluginManifest.extensions['com.openai'].review.test_cases;
