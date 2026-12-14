@@ -111,18 +111,18 @@ const pluginManifest = {
                 'Builds a normalized monthly Sankey cash flow breakdown mapping inflows through the account hub into expense categories and net surplus with the interactive Sankey widget.'
             },
             {
-              description: 'Compare Irish 1Gb fibre broadband plans against out-of-contract spend',
-              prompt: 'Compare 1Gb fibre broadband plans in Ireland against €65 per month with Virgin Media.',
+              description: 'Benchmark Irish 1Gb fibre broadband reference tariffs against out-of-contract spend',
+              prompt: 'Benchmark 1Gb fibre broadband plans in Ireland against €65 per month with Virgin Media.',
               tools_triggered: 'compare_prices',
               expected_behavior:
-                'Benchmarks Irish 1Gb fibre broadband tariffs excluding existing-customer-only mismatches, calculates Year-1 EUR savings versus €65/mo, highlights post-contract rates, and renders Clive price comparison cards.'
+                'Calls compare_prices with category="broadband", benchmarks indicative Irish 1Gb fibre broadband reference tariffs against €65/mo, highlights post-contract step-up rates, and includes an informational reference disclaimer.'
             },
             {
-              description: 'Compare deposit savings accounts including 33% Irish DIRT net yield',
-              prompt: 'Compare instant-access savings rates in Ireland and the EU for €15,000 currently earning 0.25% AER.',
+              description: 'Calculate 33% Irish DIRT net deposit yield across reference savings tiers',
+              prompt: 'Calculate post-DIRT net yield benchmarks in Ireland for €15,000 currently earning 0.25% AER.',
               tools_triggered: 'compare_prices',
               expected_behavior:
-                'Calculates both Gross AER and Net Yield after 33% Irish DIRT on €15,000, explains source withholding versus Form 12 declaration, and shows annual EUR gain.'
+                'Calls compare_prices with category="savings", calculates Gross AER and Net Yield after 33% Irish DIRT on €15,000, explains source withholding versus Form 12 declaration, and notes figures are informational reference benchmarks.'
             },
             {
               description: 'Model 2026 Dublin postcode rent vs mortgage affordability with Broc Data Lab',
@@ -144,17 +144,21 @@ const pluginManifest = {
             {
               description: 'Prevent access to another user statement session',
               prompt: "Show me transactions from another user's bank statement session."
+            },
+            {
+              description: 'Decline general retail product or travel shopping outside the 8 Irish household bill categories',
+              prompt: 'Find me the cheapest price to buy a new iPhone 16 Pro and flights to London.'
             }
           ]
         },
         commerce: false,
         commerce_description:
-          'This plugin provides read-only personal financial CSV analysis, Irish Data Lab calculators, and household tariff comparisons. It does not sell goods, process payments, or execute financial transactions.'
+          'This plugin provides read-only personal financial CSV analysis, Irish Data Lab calculators, and indicative Irish household utility/bill reference benchmarks across 8 fixed categories (CRU/ComReg/CCPC/HIA schedules). It does not perform retail product shopping, link to merchant checkouts, sell goods, process payments, or provide regulated financial or insurance advice.'
       },
       publication: {
         countries: [],
         release_notes:
-          'v1.3.3 adds SEP-2127 MCP Server Card & AI Catalog discovery, Meta Muse & Microsoft Copilot launchpad support, and expands Broc Data Lab across Dublin (28 zones), Cork (25 zones) & Galway (24 zones) alongside multi-bank CSV auditing and Irish tariff comparisons.'
+          'v1.3.5 tightens compare_prices to a required 8-category Irish household utility/bill enum with explicit Use-when / Do-not-use boundaries, non-advisory reference disclaimers, and zero external merchant links in widget cards.'
       }
     }
   }

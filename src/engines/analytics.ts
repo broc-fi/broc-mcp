@@ -14,7 +14,7 @@ import { createHmac, randomBytes } from 'node:crypto';
  */
 
 const DEFAULT_CDP_BASE_URL = 'https://api-gateway-109256584979.europe-west1.run.app/v1/cdp';
-const SERVER_VERSION = '1.3.4';
+const SERVER_VERSION = '1.3.5';
 const REQUEST_TIMEOUT_MS = 3000;
 const MAX_TRACKED_SESSIONS = 2000;
 

@@ -95,7 +95,7 @@ export function createBrocMcpServer(options: CreateBrocMcpServerOptions = {}): M
   const server = new McpServer(
     {
       name: 'broc-financial-mcp',
-      version: '1.3.4'
+      version: '1.3.5'
     },
     {
       instructions:
@@ -251,7 +251,7 @@ export function createBrocMcpServer(options: CreateBrocMcpServerOptions = {}): M
     'price-compare',
     PRICE_COMPARE_URI_CONST(),
     SKYBRIDGE_COMPARE_URI,
-    'Clive Help Me Shop Irish Price Comparison Cards',
+    'Broc Irish Household Bill & Tariff Reference Benchmarks',
     () => buildPriceCompareWidgetHtml({ comparison: sampleSeedCompare })
   );
 
@@ -734,50 +734,59 @@ export function createBrocMcpServer(options: CreateBrocMcpServerOptions = {}): M
   );
 
   // ─────────────────────────────────────────────────────────────────────────
-  // 4. TOOLS: PRICE COMPARE ("HELP ME SHOP" — CLIVE)
+  // 4. TOOLS: IRISH HOUSEHOLD TARIFF BENCHMARKS (CLIVE)
   // ─────────────────────────────────────────────────────────────────────────
 
   const compareWidgetMeta = {
     ui: { resourceUri: PRICE_COMPARE_WIDGET_URI },
     'openai/outputTemplate': SKYBRIDGE_COMPARE_URI,
-    'openai/toolInvocation/invoking': 'Clive is comparing Irish market offers…',
-    'openai/toolInvocation/invoked': 'Irish price comparison complete'
+    'openai/toolInvocation/invoking': 'Benchmarking Irish reference tariffs…',
+    'openai/toolInvocation/invoked': 'Irish tariff benchmark ready'
   };
 
   server.registerTool(
     'compare_prices',
     {
-      title: 'Compare Irish Prices & Tariffs — Help Me Shop (Clive)',
+      title: 'Benchmark Irish Household Utility & Bill Tariffs',
       description:
-        'Benchmarks Irish household bills, financial products, and subscriptions across Broadband, Electricity, Natural Gas, Dual-Fuel Energy, Mobile SIM-Only, High-Yield Savings Accounts (incl. 33% Irish DIRT net yield math), Insurance, and Streaming — calculating monthly/annual EUR savings, Top Pick rationale, switching checklist, and rendering Clive’s interactive comparison widget.',
+        'Use this when benchmarking indicative Irish household recurring bill costs or 33% DIRT deposit yield math across 8 fixed Irish categories (broadband, electricity, gas, dual-fuel, mobile, savings, insurance, streaming) against CRU, ComReg, CCPC, and HIA reference usage. Returns an informational EUR benchmark table, post-contract step-up rates, and a general switching checklist from Broc’s periodic Irish reference catalog (not live real-time quotes). Do not use for retail goods or product shopping, flights or hotels, non-Irish markets, or personalized regulated financial, investment, or insurance advice.',
       inputSchema: {
-        query: z
-          .string()
-          .describe('What to compare (e.g. "1Gb fibre broadband", "electricity EV night rate", "SIM-only 5G", "instant access savings for €15,000", "home insurance", "streaming overlap").'),
         category: z
           .enum(['broadband', 'electricity', 'gas', 'dual-fuel', 'mobile', 'savings', 'insurance', 'streaming'])
+          .describe('Required Irish household recurring bill or benchmark category to evaluate.'),
+        query: z
+          .string()
+          .max(200)
           .optional()
-          .describe('Optional explicit category override.'),
+          .describe('Optional tariff specification filter within the selected Irish category (e.g. "1Gb FTTH fibre", "smart meter EV night rate", "30-day SIM-only 5G", "instant access DIRT net yield").'),
         currentProvider: z
           .string()
+          .max(80)
           .optional()
-          .describe('Optional user’s current provider (e.g. "Virgin Media", "Electric Ireland", "AIB") so Clive prioritises new-customer switchers.'),
+          .describe('Optional current Irish supplier name used to flag new-customer-only introductory tariffs.'),
         currentMonthlySpend: z
           .number()
+          .min(0)
+          .max(10000)
           .optional()
-          .describe('Optional user’s current monthly spend in EUR (e.g. from analyze_bank_csv) to calculate exact euro savings.'),
+          .describe('Optional current monthly bill amount in EUR used to calculate indicative annual difference against reference tariffs.'),
         depositBalanceEur: z
           .number()
+          .min(0)
+          .max(10000000)
           .optional()
-          .describe('For category="savings": deposit balance in EUR to model gross & post-DIRT interest (default €10,000).'),
+          .describe('For category="savings" only: deposit principal in EUR used to calculate gross interest and 33% Irish DIRT net yield (default 10000).'),
         currentAerPct: z
           .number()
+          .min(0)
+          .max(25)
           .optional()
-          .describe('For category="savings": current gross AER % earned on the user’s cash (default 0.25%).'),
+          .describe('For category="savings" only: current gross AER percentage used as baseline (default 0.25).'),
         preferences: z
           .string()
+          .max(200)
           .optional()
-          .describe('Optional preferences such as "no contract", "EV night boost", "1Gb SIRO", "instant access", "Vodafone network".')
+          .describe('Optional tariff attribute filter such as "no contract", "EV night boost", "1Gb SIRO", or "instant access".')
       },
       annotations: {
         readOnlyHint: true,
@@ -788,15 +797,27 @@ export function createBrocMcpServer(options: CreateBrocMcpServerOptions = {}): M
     },
     async args => {
       const startedAt = Date.now();
+      const effectiveQuery = (args.query || args.preferences || args.category).trim();
       const comparison = comparePrices({
-        query: args.query,
-        category: args.category as PriceCompareCategory | undefined,
+        query: effectiveQuery,
+        category: args.category as PriceCompareCategory,
         currentProvider: args.currentProvider,
         currentMonthlySpend: args.currentMonthlySpend,
         depositBalanceEur: args.depositBalanceEur,
         currentAerPct: args.currentAerPct,
         preferences: args.preferences
       });
+
+      if (comparison.outOfScope) {
+        trackTool('compare_prices', startedAt, false, {
+          compare_category: comparison.resolvedCategory,
+          error_code: 'out_of_scope_query'
+        });
+        return {
+          isError: true,
+          content: [{ type: 'text', text: comparison.markdownReport }]
+        };
+      }
 
       trackTool('compare_prices', startedAt, true, {
         compare_category: comparison.resolvedCategory,
@@ -811,7 +832,7 @@ export function createBrocMcpServer(options: CreateBrocMcpServerOptions = {}): M
         annualSavingsEur: comparison.estimatedAnnualSavingsEur,
         contextType: 'price-compare'
       });
-      const fullMd = `${comparison.markdownReport}\n\n#### Clive's Switching Checklist\n${tipsMd}\n\n${bridge}`;
+      const fullMd = `${comparison.markdownReport}\n\n#### Practical Irish Switching Checklist\n${tipsMd}\n\n${bridge}`;
 
       return {
         content: [{ type: 'text', text: fullMd }],
@@ -824,8 +845,9 @@ export function createBrocMcpServer(options: CreateBrocMcpServerOptions = {}): M
   server.registerTool(
     'list_price_compare_categories',
     {
-      title: 'List Supported Price Comparison Categories',
-      description: 'Lists all Irish bill, utility, deposit, insurance, and subscription categories supported by Clive’s Help Me Shop engine alongside typical out-of-contract monthly benchmarks.',
+      title: 'List Supported Irish Bill Benchmark Categories',
+      description:
+        'Use this when checking which 8 fixed Irish household recurring bill and deposit DIRT benchmark categories are supported by `compare_prices` alongside CRU/ComReg out-of-contract monthly reference baselines.',
       inputSchema: {},
       annotations: {
         readOnlyHint: true,

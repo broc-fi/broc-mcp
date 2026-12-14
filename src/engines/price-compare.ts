@@ -45,6 +45,9 @@ export interface PriceComparisonResult {
   switchingTips: string[];
   offers: PriceOffer[];
   markdownReport: string;
+  referenceCatalogPeriod: string;
+  disclaimer: string;
+  outOfScope?: boolean;
   generatedAt: string;
 }
 
@@ -621,6 +624,13 @@ const SWITCHING_TIPS: Record<PriceCompareCategory, string[]> = {
   ]
 };
 
+const REFERENCE_CATALOG_PERIOD = 'Q4 2026 Indicative Irish Reference Schedule';
+const INFORMATIONAL_DISCLAIMER =
+  'Indicative Irish market reference benchmarks (CRU 4,200 kWh electricity / 11,000 kWh gas, ComReg, CCPC, and HIA public schedules). Informational comparison only — not live binding supplier quotes or regulated financial, deposit, or insurance advice. Verify current rates and eligibility directly with providers or official Irish bodies (cru.ie, comreg.ie, ccpc.ie, hia.ie).';
+
+const OUT_OF_SCOPE_RETAIL_RE =
+  /\b(iphone|ipad|macbook|laptop|headphones|airpods|tv\s*set|playstation|xbox|nintendo|fridge|washing\s*machine|shoes|clothes|flight|flights|hotel|hotels|airbnb|car\s*hire|groceries|supermarket|tesco\s*food|stock|stocks|etf|crypto|bitcoin|nvidia|shares|mortgage\s*broker)\b/i;
+
 export function inferPriceCategory(queryOrCategory: string): PriceCompareCategory {
   const q = String(queryOrCategory || '').toLowerCase().trim();
   if (q === 'broadband' || q === 'electricity' || q === 'gas' || q === 'dual-fuel' || q === 'mobile' || q === 'savings' || q === 'insurance' || q === 'streaming') {
@@ -652,7 +662,7 @@ export function listPriceCompareCategories(): Array<{
 }
 
 export function comparePrices(params: {
-  query: string;
+  query?: string;
   category?: PriceCompareCategory;
   currentProvider?: string;
   currentMonthlySpend?: number;
@@ -660,9 +670,43 @@ export function comparePrices(params: {
   currentAerPct?: number;
   preferences?: string;
 }): PriceComparisonResult {
-  const resolvedCategory = params.category || inferPriceCategory(`${params.query} ${params.preferences || ''}`);
+  const rawQuery = (params.query || params.category || 'broadband').trim();
+  const combinedText = `${rawQuery} ${params.preferences || ''}`.trim();
+  const resolvedCategory = params.category || inferPriceCategory(combinedText);
+
+  // Reject out-of-scope retail/travel/investment shopping queries cleanly instead of silently returning broadband
+  if (
+    OUT_OF_SCOPE_RETAIL_RE.test(rawQuery) &&
+    !/\b(broadband|fibre|electricity|gas|dual[-\s]*fuel|sim|mobile|saving|deposit|dirt|insurance|netflix|spotify|disney|apple\s*one|streaming)\b/i.test(
+      rawQuery
+    )
+  ) {
+    return {
+      query: rawQuery,
+      resolvedCategory,
+      categoryLabel: CATEGORY_LABELS[resolvedCategory],
+      currency: 'EUR',
+      currentMonthlyBenchmarkEur: 0,
+      topPick: 'Out of Scope',
+      topPickPlan: 'Unsupported Retail / Non-Bill Category',
+      topPickMonthlyEur: 0,
+      estimatedMonthlySavingsEur: 0,
+      estimatedAnnualSavingsEur: 0,
+      topPickRationale:
+        'This tool only benchmarks the 8 supported Irish household recurring bill and deposit DIRT categories (broadband, electricity, gas, dual-fuel, mobile, savings, insurance, streaming).',
+      switchingTips: [],
+      offers: [],
+      markdownReport:
+        'Out of scope for `compare_prices`: this tool only benchmarks indicative Irish household recurring bill categories (`broadband`, `electricity`, `gas`, `dual-fuel`, `mobile`, `savings`, `insurance`, `streaming`) and does not compare retail goods, travel, or investment securities.',
+      referenceCatalogPeriod: REFERENCE_CATALOG_PERIOD,
+      disclaimer: INFORMATIONAL_DISCLAIMER,
+      outOfScope: true,
+      generatedAt: new Date().toISOString()
+    };
+  }
+
   const seeds = CATALOG[resolvedCategory];
-  const prefText = `${params.query} ${params.preferences || ''}`.toLowerCase();
+  const prefText = combinedText.toLowerCase();
   const currentProvNorm = (params.currentProvider || '').trim().toLowerCase();
 
   // Savings comparison works on yield gained rather than bill cost reduced
@@ -714,21 +758,23 @@ export function comparePrices(params: {
     const winner = offers[0];
 
     const mdLines = [
-      `### Clive's Irish Savings & Deposit Yield Comparison`,
-      `Comparing yields on **€${balance.toLocaleString('en-IE')}** vs baseline **${baselineAer.toFixed(2)}% AER** (~€${Math.round(baselineAnnualGross)}/yr gross):`,
+      `### Irish Deposit & 33% DIRT Yield Reference Benchmark (${REFERENCE_CATALOG_PERIOD})`,
+      `Modelling indicative yields on **€${balance.toLocaleString('en-IE')}** vs baseline **${baselineAer.toFixed(2)}% AER** (~€${Math.round(baselineAnnualGross)}/yr gross):`,
       '',
-      '| Provider | Plan | Rate & Est. Gross Yield | Net Yield (after 33% DIRT) | Extra Gain / Yr | Key Benefit |',
+      '| Provider | Account Tier | Indicative Gross Rate | Est. Net (after 33% DIRT) | Annual Difference | Notes |',
       '| :--- | :--- | :--- | :--- | :--- | :--- |',
       ...offers.map(
         o =>
-          `| ${o.isBestDeal ? `**${o.provider} (Top Pick)**` : o.provider} | ${o.planName} | ${o.priceDisplay} | ${o.netAfterDirtPct}% net | **+€${o.estimatedAnnualSavingsEur}/yr** | ${o.keyBenefit} |`
+          `| ${o.isBestDeal ? `**${o.provider} (Highest Net Reference)**` : o.provider} | ${o.planName} | ${o.priceDisplay} | ${o.netAfterDirtPct}% net | **+€${o.estimatedAnnualSavingsEur}/yr** | ${o.keyBenefit} |`
       ),
       '',
-      `**Clive's Top Pick — ${winner.provider} (${winner.planName}):** Earns ~€${winner.annualCostEur}/yr gross (+€${winner.estimatedAnnualSavingsEur}/yr over your current ${baselineAer.toFixed(2)}% rate).`
+      `**Highest Net Reference Yield — ${winner.provider} (${winner.planName}):** Indicative ~€${winner.annualCostEur}/yr gross (+€${winner.estimatedAnnualSavingsEur}/yr above a ${baselineAer.toFixed(2)}% baseline before 33% DIRT).`,
+      '',
+      `> *${INFORMATIONAL_DISCLAIMER}*`
     ];
 
     return {
-      query: params.query,
+      query: rawQuery,
       resolvedCategory,
       categoryLabel: CATEGORY_LABELS[resolvedCategory],
       currency: 'EUR',
@@ -740,10 +786,12 @@ export function comparePrices(params: {
       topPickMonthlyEur: winner.monthlyPriceEur,
       estimatedMonthlySavingsEur: winner.estimatedMonthlySavingsEur ?? 0,
       estimatedAnnualSavingsEur: winner.estimatedAnnualSavingsEur ?? 0,
-      topPickRationale: `For a €${balance.toLocaleString('en-IE')} balance, ${winner.provider} (${winner.planName}) delivers the highest effective annual return (~€${winner.annualCostEur}/yr gross, ${winner.netAfterDirtPct}% net after 33% Irish DIRT), adding ~€${winner.estimatedAnnualSavingsEur}/yr above a ${baselineAer.toFixed(2)}% baseline.`,
+      topPickRationale: `On a €${balance.toLocaleString('en-IE')} balance in Broc's ${REFERENCE_CATALOG_PERIOD}, ${winner.provider} (${winner.planName}) shows the highest indicative annual return (~€${winner.annualCostEur}/yr gross, ${winner.netAfterDirtPct}% net after 33% Irish DIRT), ~€${winner.estimatedAnnualSavingsEur}/yr above a ${baselineAer.toFixed(2)}% baseline.`,
       switchingTips: SWITCHING_TIPS.savings,
       offers,
       markdownReport: mdLines.join('\n'),
+      referenceCatalogPeriod: REFERENCE_CATALOG_PERIOD,
+      disclaimer: INFORMATIONAL_DISCLAIMER,
       generatedAt: new Date().toISOString()
     };
   }
@@ -802,21 +850,23 @@ export function comparePrices(params: {
     : `typical Irish out-of-contract benchmark (**€${benchmarkMonthly.toFixed(2)}/mo**)`;
 
   const mdLines = [
-    `### Clive's Irish Price Comparison — ${CATEGORY_LABELS[resolvedCategory]}`,
+    `### Irish Household Tariff Reference Benchmark — ${CATEGORY_LABELS[resolvedCategory]} (${REFERENCE_CATALOG_PERIOD})`,
     `Benchmarked against ${baselineNote}:`,
     '',
-    '| Provider | Plan | Monthly Price | Year-1 Total | Est. Savings / Yr | Key Benefit |',
+    '| Provider | Reference Plan | Indicative Monthly | Year-1 Total | Indicative Diff / Yr | Tariff Notes |',
     '| :--- | :--- | :--- | :--- | :--- | :--- |',
     ...offers.map(
       o =>
-        `| ${o.isBestDeal ? `**${o.provider} (Top Pick)**` : o.provider} | ${o.planName} | ${o.priceDisplay} | €${o.annualCostEur}/yr | **€${o.estimatedAnnualSavingsEur}/yr** | ${o.keyBenefit} |`
+        `| ${o.isBestDeal ? `**${o.provider} (Lowest Reference Cost)**` : o.provider} | ${o.planName} | ${o.priceDisplay} | €${o.annualCostEur}/yr | **€${o.estimatedAnnualSavingsEur}/yr** | ${o.keyBenefit} |`
     ),
     '',
-    `**Clive's Top Pick — ${winner.provider} (${winner.planName} at ${winner.priceDisplay}):** Saves ~**€${winner.estimatedMonthlySavingsEur}/mo** (**€${winner.estimatedAnnualSavingsEur}/yr**) while delivering: ${winner.specs}.`
+    `**Lowest Reference Cost in Catalog — ${winner.provider} (${winner.planName} at ${winner.priceDisplay}):** Indicative difference of ~**€${winner.estimatedMonthlySavingsEur}/mo** (**€${winner.estimatedAnnualSavingsEur}/yr**) against baseline (${winner.specs}).`,
+    '',
+    `> *${INFORMATIONAL_DISCLAIMER}*`
   ];
 
   return {
-    query: params.query,
+    query: rawQuery,
     resolvedCategory,
     categoryLabel: CATEGORY_LABELS[resolvedCategory],
     currency: 'EUR',
@@ -827,10 +877,12 @@ export function comparePrices(params: {
     topPickMonthlyEur: winner.monthlyPriceEur,
     estimatedMonthlySavingsEur: winner.estimatedMonthlySavingsEur ?? 0,
     estimatedAnnualSavingsEur: winner.estimatedAnnualSavingsEur ?? 0,
-    topPickRationale: `${winner.provider}'s ${winner.planName} (${winner.priceDisplay}) offers the strongest value in Ireland right now${params.preferences ? ` matching "${params.preferences}"` : ''}, cutting ~€${winner.estimatedMonthlySavingsEur}/mo (€${winner.estimatedAnnualSavingsEur}/yr) vs €${benchmarkMonthly.toFixed(2)}/mo. ${winner.keyBenefit}.`,
+    topPickRationale: `In Broc's ${REFERENCE_CATALOG_PERIOD}, ${winner.provider}'s ${winner.planName} (${winner.priceDisplay}) is the lowest-cost matching reference plan${params.preferences ? ` for "${params.preferences}"` : ''}, showing an indicative difference of ~€${winner.estimatedMonthlySavingsEur}/mo (€${winner.estimatedAnnualSavingsEur}/yr) vs €${benchmarkMonthly.toFixed(2)}/mo. ${winner.keyBenefit}.`,
     switchingTips: SWITCHING_TIPS[resolvedCategory],
     offers,
     markdownReport: mdLines.join('\n'),
+    referenceCatalogPeriod: REFERENCE_CATALOG_PERIOD,
+    disclaimer: INFORMATIONAL_DISCLAIMER,
     generatedAt: new Date().toISOString()
   };
 }

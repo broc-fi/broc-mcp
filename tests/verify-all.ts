@@ -221,6 +221,23 @@ async function runVerification() {
     );
   }
 
+  // Verify OpenAI Directory compliance on compare_prices definition & out-of-scope retail refusal
+  const compareToolDef = toolsList.tools.find(t => t.name === 'compare_prices')!;
+  assert.ok(compareToolDef, 'compare_prices tool must exist');
+  assert.ok(!/Help Me Shop/i.test(compareToolDef.title || ''), 'compare_prices title must not use generic Help Me Shop commerce label');
+  assert.ok(
+    (compareToolDef.description || '').startsWith('Use this when') &&
+      (compareToolDef.description || '').includes('Do not use for retail'),
+    'compare_prices description must follow OpenAI Use-this-when / Do-not-use-for pattern'
+  );
+  assert.deepEqual(compareToolDef.inputSchema.required, ['category'], 'compare_prices must require strict 8-category enum');
+
+  const outOfScopeRetail = await client.callTool({
+    name: 'compare_prices',
+    arguments: { category: 'broadband', query: 'cheapest iPhone 16 Pro price' }
+  });
+  assert.equal(outOfScopeRetail.isError, true, 'Out-of-scope retail shopping query must return isError=true boundary refusal');
+
   // Verify all 5 Broc Data Lab MCP tools across Dublin, Cork & Galway + interactive widget metadata
   const dlHousingRes = await client.callTool({
     name: 'analyze_dublin_housing',
@@ -755,7 +772,7 @@ async function runVerification() {
 
     await tClient.callTool({
       name: 'compare_prices',
-      arguments: { query: '1Gb fibre broadband', currentProvider: 'Virgin Media', currentMonthlySpend: 65 }
+      arguments: { category: 'broadband', query: '1Gb fibre broadband', currentProvider: 'Virgin Media', currentMonthlySpend: 65 }
     });
     await tClient.close();
 

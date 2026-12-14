@@ -137,7 +137,7 @@ async function main() {
 
     const compare = await client1.callTool({
       name: 'compare_prices',
-      arguments: { query: '1Gb fibre broadband', currentProvider: 'Virgin Media', currentMonthlySpend: 65 }
+      arguments: { category: 'broadband', query: '1Gb fibre broadband', currentProvider: 'Virgin Media', currentMonthlySpend: 65 }
     });
     assert.ok(!compare.isError);
     assert.ok(compare.structuredContent.comparison.estimatedAnnualSavingsEur >= 300);
