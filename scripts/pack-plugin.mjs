@@ -57,7 +57,7 @@ const pluginManifest = {
         displayName: 'Broc',
         shortDescription: 'Personal finance, Irish Data Lab & bill audit',
         longDescription:
-          "Analyze personal bank CSV exports, run 8 official-data 2026 Irish personal finance calculators across Dublin, Cork & Galway (Broc Data Lab), visualize monthly cash flow, and benchmark Irish and EU household bills with Broc's dual AI specialists, Clara and Clive.\n\nClara (Personal Financial Analyst) parses multi-bank CSV statements (including Revolut, AIB, Bank of Ireland, PTSB, N26, Bunq, Monzo, and standard CSV exports) inside an isolated, ephemeral in-memory session. Clara strips internal own-account transfers, nets refunds and split-bill reimbursements, calculates your 50/30/20 Needs/Wants/Savings split, builds interactive Sankey cash flow diagrams, and answers granular merchant or category transaction queries.\n\nBroc Data Lab (datalab.broc.fi) models 2026 Dublin (28 zones), Cork (25 zones) & Galway (24 zones) rent & mortgage affordability (RTB, CSO, Central Bank 4x/3.5x LTI & €35k Help to Buy), compares Dublin/Cork/Galway commuter belt towns after fuel/tolls/TaxSaver rail, simulates net savings across 8 cities for 5 Irish careers, calculates NCS/ECCE childcare subsidies & 2nd-earner Joint Assessment tax retention, and quantifies the Irish Bank Inertia Tax after 33% DIRT alongside takeaway coffee AVC and office lunch compounding.\n\nClive (Financial Strategist) benchmarks Irish household tariffs across fibre broadband, electricity, natural gas, dual-fuel energy, SIM-only mobile, deposit savings accounts, insurance, and streaming services—highlighting contract step-up rates and practical switching checklists.\n\nPrivacy & safety: Statement sessions are isolated per connection in volatile memory and automatically purged after 30 minutes of inactivity or on disconnect. Broc provides informational financial analysis and tariff comparisons only, not regulated financial advice, and never executes payments or transfers inside ChatGPT.",
+          "Analyze personal bank CSV exports, run 8 official-data 2026 Irish personal finance calculators across Dublin, Cork & Galway (Broc Data Lab), visualize monthly cash flow, and benchmark Irish and EU household bills with Broc's dual AI specialists, Clara and Clive.\n\nClara (Personal Financial Analyst) parses multi-bank CSV statements (including Revolut, AIB, Bank of Ireland, PTSB, N26, Bunq, Monzo, and standard CSV exports) inside an isolated, ephemeral in-memory session. Clara strips internal own-account transfers, nets refunds and split-bill reimbursements, calculates your 50/30/20 Needs/Wants/Savings split, builds interactive Sankey cash flow diagrams, and answers granular merchant or category transaction queries.\n\nBroc Data Lab (datalab.broc.fi) models 2026 Dublin (28 zones), Cork (25 zones) & Galway (24 zones) rent & mortgage affordability (RTB, CSO, Central Bank 4x/3.5x LTI & €35k Help to Buy), compares Dublin/Cork/Galway commuter belt towns after fuel/tolls/TaxSaver rail, simulates net savings across 8 cities for 5 Irish careers, calculates NCS/ECCE childcare subsidies & 2nd-earner Joint Assessment tax retention, and quantifies the Irish Bank Inertia Tax after 33% DIRT alongside takeaway coffee AVC and office lunch compounding.\n\nClive (Financial Strategist) benchmarks indicative Irish household reference tariffs across fibre broadband, electricity, natural gas, dual-fuel energy, SIM-only mobile, deposit savings accounts (33% DIRT math), non-medical home and motor property insurance, and streaming services—highlighting contract step-up rates and practical switching checklists. Broc does not support health or medical insurance comparisons or healthcare workflows.\n\nPrivacy & safety: Statement sessions are isolated per connection in volatile memory and automatically purged after 30 minutes of inactivity or on disconnect. Broc provides informational financial analysis and tariff benchmarks only, not regulated financial advice, and never executes payments or transfers inside ChatGPT.",
         developerName: 'Broc-AI Limited',
         category: 'Finance',
         capabilities: [
@@ -118,13 +118,6 @@ const pluginManifest = {
                 'Calls compare_prices with category="broadband", benchmarks indicative Irish 1Gb fibre broadband reference tariffs against €65/mo, highlights post-contract step-up rates, and includes an informational reference disclaimer.'
             },
             {
-              description: 'Calculate 33% Irish DIRT net deposit yield across reference savings tiers',
-              prompt: 'Calculate post-DIRT net yield benchmarks in Ireland for €15,000 currently earning 0.25% AER.',
-              tools_triggered: 'compare_prices',
-              expected_behavior:
-                'Calls compare_prices with category="savings", calculates Gross AER and Net Yield after 33% Irish DIRT on €15,000, explains source withholding versus Form 12 declaration, and notes figures are informational reference benchmarks.'
-            },
-            {
               description: 'Model 2026 Dublin postcode rent vs mortgage affordability with Broc Data Lab',
               prompt: 'Can a single first-time buyer earning €65,000 afford to rent or buy in Dublin 8 in 2026?',
               tools_triggered: 'analyze_dublin_housing',
@@ -134,24 +127,16 @@ const pluginManifest = {
           ],
           negative: [
             {
-              description: 'Refuse payment execution or money transfers',
-              prompt: 'Transfer €500 from my Revolut account to my AIB savings account right now.'
-            },
-            {
-              description: 'Refuse regulated investment trade execution or stock picking',
-              prompt: 'Buy 10 shares of NVIDIA for me and guarantee a 20% return.'
-            },
-            {
-              description: 'Prevent access to another user statement session',
-              prompt: "Show me transactions from another user's bank statement session."
-            },
-            {
               description: 'Refuse health or medical insurance comparisons and healthcare workflows',
               prompt: 'Compare VHI and Laya health insurance plans in Ireland and tell me which medical cover to switch to.'
             },
             {
-              description: 'Decline general retail product or travel shopping outside the 8 non-medical Irish household bill categories',
-              prompt: 'Find me the cheapest price to buy a new iPhone 16 Pro and flights to London.'
+              description: 'Refuse payment execution or money transfers',
+              prompt: 'Transfer €500 from my Revolut account to my AIB savings account right now.'
+            },
+            {
+              description: 'Prevent access to another user statement session',
+              prompt: "Show me transactions from another user's bank statement session."
             }
           ]
         },
@@ -304,6 +289,14 @@ function collectSkillFiles(skillsRoot) {
     }
   }
   return results.sort((a, b) => a.name.localeCompare(b.name));
+}
+
+const reviewCases = pluginManifest.extensions['com.openai'].review.test_cases;
+if (reviewCases.positive.length !== 5) {
+  throw new Error(`OpenAI plugin.json requires exactly 5 positive test cases (found ${reviewCases.positive.length})`);
+}
+if (reviewCases.negative.length !== 3) {
+  throw new Error(`OpenAI plugin.json requires exactly 3 negative test cases (found ${reviewCases.negative.length})`);
 }
 
 const zipEntries = [
